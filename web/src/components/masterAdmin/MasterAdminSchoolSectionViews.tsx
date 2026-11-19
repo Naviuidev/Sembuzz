@@ -834,13 +834,14 @@ export function MasterAdminSchoolSectionContent({
   if (section === 'categories') {
     return (
       <SectionPanel>
-        <div className="d-flex flex-column gap-3">
-          <CategoriesSection overview={overview} />
-          <div>
-            <p className="master-admin-category-block__label mb-2">Subcategories</p>
-            <SubcategoriesSection overview={overview} />
-          </div>
-        </div>
+        <CategoriesSection overview={overview} />
+      </SectionPanel>
+    );
+  }
+  if (section === 'subcategories') {
+    return (
+      <SectionPanel>
+        <SubcategoriesSection overview={overview} />
       </SectionPanel>
     );
   }

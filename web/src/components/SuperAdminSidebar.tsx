@@ -6,6 +6,12 @@ const menuItems: AdminSidebarItem[] = [
   { path: '/super-admin/schools/new', label: 'Create School', icon: 'bi-building-add' },
   { path: '/super-admin/external', label: 'External', icon: 'bi-box-arrow-up-right' },
   { path: '/super-admin/features', label: 'Features', icon: 'bi-star' },
+  {
+    path: '/super-admin/master-admin-config',
+    label: 'Master admin config',
+    icon: 'bi-shield-lock',
+    title: 'School master admin email access — ban or delete',
+  },
   { path: '/super-admin/queries', label: 'Queries', icon: 'bi-chat-left-text' },
   {
     path: '/super-admin/event-sync',

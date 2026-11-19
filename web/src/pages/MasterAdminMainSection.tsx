@@ -22,7 +22,11 @@ const SECTION_COPY: Record<
   },
   categories: {
     title: 'Categories',
-    blurb: 'Categories, subcategories, and admin assignments per school.',
+    blurb: 'Categories and admin assignments per school.',
+  },
+  subcategories: {
+    title: 'Subcategories',
+    blurb: 'Subcategories assigned to parent categories per school.',
   },
   'external-config': {
     title: 'External config',

@@ -16,6 +16,7 @@ import {
   type FiltersVisibility,
 } from '../constants/messagingFeatures';
 import type { Feature } from '../services/schools.service';
+import { SuperAdminSchoolMasterAdminWizard } from '../components/superAdmin/SuperAdminSchoolMasterAdminWizard';
 
 export const CreateSchool = () => {
   const navigate = useNavigate();
@@ -38,6 +39,13 @@ export const CreateSchool = () => {
     message: '',
   });
   const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [masterAdminOnlyPath, setMasterAdminOnlyPath] = useState(false);
+  const [provisionAfterCreate, setProvisionAfterCreate] = useState<{
+    schoolId: string;
+    name: string;
+    refNum: string;
+    featureCodes: string[];
+  } | null>(null);
 
   const { data: features, isLoading: featuresLoading, isError: featuresError } = useQuery({
     queryKey: ['features'],
@@ -67,6 +75,15 @@ export const CreateSchool = () => {
     mutationFn: schoolsService.create,
     onSuccess: (response: any) => {
       queryClient.invalidateQueries({ queryKey: ['schools'] });
+      if (masterAdminOnlyPath && response.school?.id) {
+        setProvisionAfterCreate({
+          schoolId: response.school.id,
+          name: response.school.name,
+          refNum: response.school.refNum ?? response.credentials?.refNum ?? '',
+          featureCodes: formData.selectedFeatures,
+        });
+        return;
+      }
       if (response.credentials) {
         setSuccessModal({
           isOpen: true,
@@ -225,8 +242,15 @@ export const CreateSchool = () => {
       setErrorModal({ isOpen: true, message: 'Please enter a domain name' });
       return;
     }
-    if (!formData.adminEmail) {
+    if (!masterAdminOnlyPath && !formData.adminEmail) {
       setErrorModal({ isOpen: true, message: 'Please enter an admin email' });
+      return;
+    }
+    if (masterAdminOnlyPath && formData.selectedFeatures.includes('ADS')) {
+      setErrorModal({
+        isOpen: true,
+        message: 'Remove the Ads feature for master-admin-only setup, or use the standard School Admin flow.',
+      });
       return;
     }
     if (formData.selectedFeatures.includes('ADS') && !formData.adsAdminEmail?.trim()) {
@@ -241,17 +265,18 @@ export const CreateSchool = () => {
       return;
     }
     // Validate domain match
-    if (!validateDomainMatch()) {
-      const emailDomain = formData.adminEmail.split('@')[1] || 'invalid';
+    if (!masterAdminOnlyPath && !validateDomainMatch()) {
+      const emailDomain = formData.adminEmail?.split('@')[1] || 'invalid';
       setErrorModal({
         isOpen: true,
         message: `Admin email domain (${emailDomain}) must match the school domain (${formData.domain})`,
       });
       return;
     }
-    // Send adsAdminEmail only when ADS is selected (backend requires it only in that case)
     const payload: CreateSchoolDto = {
       ...formData,
+      skipSchoolAdmin: masterAdminOnlyPath || undefined,
+      adminEmail: masterAdminOnlyPath ? undefined : formData.adminEmail,
       adsAdminEmail: formData.selectedFeatures.includes('ADS') ? (formData.adsAdminEmail?.trim() || undefined) : undefined,
       filtersVisibility: formData.selectedFeatures.includes(FILTERS_CODE)
         ? formData.filtersVisibility
@@ -618,6 +643,29 @@ export const CreateSchool = () => {
             </div>
 
             <div className="admin-form-section">
+              <h3 className="admin-form-section-title">Master admin management</h3>
+              <p className="admin-form-section-lead mb-3">
+                Optional: create this school without a School Admin and provision a school master admin instead (Master
+                Admin portal, scoped to this school).
+              </p>
+              <button
+                type="button"
+                className={`admin-btn-${masterAdminOnlyPath ? 'primary' : 'secondary'}`}
+                onClick={() => setMasterAdminOnlyPath((v) => !v)}
+              >
+                <i className="bi bi-shield-lock me-2" aria-hidden />
+                {masterAdminOnlyPath ? 'Using Master admin path (click to use School Admin)' : 'Manage school with Master admin'}
+              </button>
+              {masterAdminOnlyPath ? (
+                <p className="admin-form-hint mt-2 mb-0">
+                  After you create the school, a short wizard will open to enter the master admin profile and send the
+                  onboarding email.
+                </p>
+              ) : null}
+            </div>
+
+            {!masterAdminOnlyPath ? (
+            <div className="admin-form-section">
               <h3 className="admin-form-section-title">School Admin information</h3>
               <div className="row g-3">
                 <div className="col-md-6">
@@ -647,8 +695,9 @@ export const CreateSchool = () => {
                 </div>
               </div>
             </div>
+            ) : null}
 
-            {formData.selectedFeatures.includes('ADS') ? (
+            {!masterAdminOnlyPath && formData.selectedFeatures.includes('ADS') ? (
               <div className="admin-form-section">
                 <h3 className="admin-form-section-title">Ads Admin information</h3>
                 <div className="row g-3">
@@ -684,6 +733,36 @@ export const CreateSchool = () => {
           </form>
         </div>
       </section>
+
+      {provisionAfterCreate ? (
+        <SuperAdminSchoolMasterAdminWizard
+          open
+          onClose={() => {
+            setProvisionAfterCreate(null);
+            navigate('/super-admin/dashboard');
+          }}
+          onSuccess={() => {
+            setProvisionAfterCreate(null);
+            setSuccessModal({
+              isOpen: true,
+              data: {
+                message:
+                  'School created and school master admin provisioned. Onboarding email sent with a temporary password.',
+                refNum: provisionAfterCreate.refNum,
+                tempPassword: '—',
+                adminEmail: '—',
+                emailSent: true,
+              },
+            });
+          }}
+          school={{
+            id: provisionAfterCreate.schoolId,
+            name: provisionAfterCreate.name,
+            refNum: provisionAfterCreate.refNum,
+          }}
+          enabledFeatureCodes={provisionAfterCreate.featureCodes}
+        />
+      ) : null}
     </SuperAdminLayout>
   );
 };

@@ -10,6 +10,7 @@ import {
   Matches,
   ValidateIf,
   IsEnum,
+  IsBoolean,
 } from 'class-validator';
 import { FiltersVisibility } from '@prisma/client';
 
@@ -46,9 +47,17 @@ export class CreateSchoolDto {
   @IsString({ each: true })
   selectedFeatures: string[]; // feature codes or IDs
 
+  /**
+   * When true, school is created without a School Admin (use school master admin provisioning instead).
+   */
+  @IsOptional()
+  @IsBoolean()
+  skipSchoolAdmin?: boolean;
+
+  @ValidateIf((o) => !o.skipSchoolAdmin)
   @IsEmail()
   @IsNotEmpty()
-  adminEmail: string;
+  adminEmail?: string;
 
   /** Required only when "ADS" is in selectedFeatures. Email for the Ads Admin (manages banner/sponsored ads). */
   @ValidateIf((o) => (o.adsAdminEmail ?? '') !== '')

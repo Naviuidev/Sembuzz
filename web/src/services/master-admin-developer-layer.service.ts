@@ -22,6 +22,8 @@ export type ProvisionSchoolMasterAdminPayload = {
   lastName: string;
   verificationDocumentUrl?: string;
   allowedPortalSections: MasterAdminPortalSectionId[];
+  allowedCategoryIds?: string[];
+  allowedSubCategoryIds?: string[];
 };
 
 export const masterAdminDeveloperLayerService = {

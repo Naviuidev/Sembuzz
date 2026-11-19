@@ -10,5 +10,6 @@ import { MasterAdminDeveloperLayerService } from './master-admin-developer-layer
   imports: [PrismaModule, MasterAdminAuthModule],
   controllers: [MasterAdminDeveloperLayerController],
   providers: [MasterAdminDeveloperLayerService, EmailService, PlatformMasterAdminGuard],
+  exports: [MasterAdminDeveloperLayerService],
 })
 export class MasterAdminDeveloperLayerModule {}

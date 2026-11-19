@@ -44,7 +44,9 @@ export interface CreateSchoolDto {
   domain: string;
   image?: string;
   selectedFeatures: string[];
-  adminEmail: string;
+  /** When true, school is created without a School Admin (provision master admin separately). */
+  skipSchoolAdmin?: boolean;
+  adminEmail?: string;
   /** Required when "Ads" feature is selected. Email for the Ads Admin. */
   adsAdminEmail?: string;
   tenure?: number;

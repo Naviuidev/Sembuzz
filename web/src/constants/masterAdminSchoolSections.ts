@@ -4,6 +4,7 @@ export type MasterAdminSchoolSectionId =
   | 'social'
   | 'users'
   | 'categories'
+  | 'subcategories'
   | 'external-config'
   | 'upcoming'
   | 'analytics'
@@ -26,6 +27,7 @@ export const MASTER_ADMIN_SCHOOL_SECTIONS: MasterAdminSchoolSectionDef[] = [
   { id: 'social', label: 'Social share', icon: 'bi-share', featureCodes: ['INSTAGRAM'] },
   { id: 'users', label: 'Users', icon: 'bi-people', always: true },
   { id: 'categories', label: 'Categories', icon: 'bi-folder', always: true },
+  { id: 'subcategories', label: 'Subcategories', icon: 'bi-diagram-3', always: true },
   { id: 'external-config', label: 'External config', icon: 'bi-box-arrow-in-right', always: true },
   { id: 'upcoming', label: 'Upcoming news', icon: 'bi-calendar-event', featureCodes: ['NEWS'] },
   { id: 'analytics', label: 'Analytics', icon: 'bi-graph-up-arrow', featureCodes: ['ANALYTICS'] },

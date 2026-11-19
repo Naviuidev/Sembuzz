@@ -3,10 +3,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MasterAdminLayout } from '../components/MasterAdminLayout';
 import { StatusPopup } from '../components/StatusPopup';
 import { ADMIN_PORTAL_ACCENTS } from '../constants/adminPortalTheme';
+import { MasterAdminPortalAccessPicker } from '../components/masterAdmin/MasterAdminPortalAccessPicker';
 import {
-  MASTER_ADMIN_PORTAL_SECTION_OPTIONS,
-  type MasterAdminPortalSectionId,
-} from '../constants/masterAdminPortalSections';
+  buildProvisionPortalAccessPayload,
+  type SchoolMasterAdminPortalAccessValue,
+  validateSchoolMasterAdminPortalAccess,
+} from '../utils/schoolMasterAdminPortalAccess';
 import { masterAdminDeveloperLayerService } from '../services/master-admin-developer-layer.service';
 import { masterAdminSchoolsService } from '../services/master-admin-schools.service';
 import { imageSrc } from '../utils/image';
@@ -35,7 +37,12 @@ export const MasterAdminDeveloperLayerPage = () => {
   const [lastName, setLastName] = useState('');
   const [docUrl, setDocUrl] = useState<string | null>(null);
   const [docUploading, setDocUploading] = useState(false);
-  const [selectedSections, setSelectedSections] = useState<MasterAdminPortalSectionId[]>(['dashboard', 'schools']);
+  const [portalAccess, setPortalAccess] = useState<SchoolMasterAdminPortalAccessValue>({
+    sections: ['dashboard', 'schools'],
+    categoryIds: [],
+    subCategoryIds: [],
+  });
+  const [accessValidationError, setAccessValidationError] = useState<string | null>(null);
   const [popup, setPopup] = useState<{ show: boolean; type: 'success' | 'error'; message: string }>({
     show: false,
     type: 'success',
@@ -68,16 +75,18 @@ export const MasterAdminDeveloperLayerPage = () => {
   };
 
   const provisionMutation = useMutation({
-    mutationFn: () =>
-      masterAdminDeveloperLayerService.provision({
+    mutationFn: () => {
+      const accessPayload = buildProvisionPortalAccessPayload(portalAccess);
+      return masterAdminDeveloperLayerService.provision({
         schoolId,
         accessMethod: accessMethod as 'email' | 'sso',
         email: email.trim(),
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         verificationDocumentUrl: docUrl ?? undefined,
-        allowedPortalSections: selectedSections,
-      }),
+        ...accessPayload,
+      });
+    },
     onSuccess: () => {
       setPopup({ show: true, type: 'success', message: 'Access provisioned. Onboarding email sent with a temporary password.' });
       setWizardOpen(false);
@@ -102,12 +111,21 @@ export const MasterAdminDeveloperLayerPage = () => {
       setPopup({ show: true, type: 'error', message: 'SSO access is not available yet. Choose email access.' });
       return;
     }
+    setPortalAccess({ sections: ['dashboard', 'schools'], categoryIds: [], subCategoryIds: [] });
+    setAccessValidationError(null);
     setWizardOpen(true);
     setWizardStep('email');
   };
 
-  const toggleSection = (id: MasterAdminPortalSectionId) => {
-    setSelectedSections((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  const handleProcessAccess = () => {
+    const err = validateSchoolMasterAdminPortalAccess(portalAccess);
+    if (err) {
+      setAccessValidationError(err);
+      setPopup({ show: true, type: 'error', message: err });
+      return;
+    }
+    setAccessValidationError(null);
+    provisionMutation.mutate();
   };
 
   const handleDocPick = async (file: File | null) => {
@@ -280,7 +298,7 @@ export const MasterAdminDeveloperLayerPage = () => {
       {wizardOpen ? (
         <div className="admin-modal-overlay" role="presentation" onClick={() => setWizardOpen(false)}>
           <div
-            className="admin-modal admin-modal--md"
+            className="admin-modal admin-modal--wide master-admin-access-wizard"
             role="dialog"
             aria-modal="true"
             aria-labelledby="dl-wizard-title"
@@ -297,23 +315,29 @@ export const MasterAdminDeveloperLayerPage = () => {
                 <i className="bi bi-x-lg" aria-hidden />
               </button>
             </div>
-            <div className="admin-modal__body">
+            <div
+              className={`admin-modal__body master-admin-access-wizard__body${
+                wizardStep === 'features' ? ' master-admin-access-wizard__body--access' : ''
+              }`}
+            >
               {wizardStep === 'email' ? (
-                <>
-                  <p className="admin-form-hint">Enter the school master admin email. They will sign in with this address.</p>
+                <div className="master-admin-access-wizard__step">
+                  <p className="admin-form-hint mb-0">
+                    Enter the school master admin email. They will sign in with this address.
+                  </p>
                   <input
                     type="email"
-                    className="form-control"
+                    className="form-control admin-form-control"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="name@school.edu"
                     autoComplete="email"
                   />
-                </>
+                </div>
               ) : null}
 
               {wizardStep === 'profile' && selectedSchool ? (
-                <>
+                <div className="master-admin-access-wizard__step">
                   <p className="admin-form-hint mb-3">
                     School: <strong>{selectedSchool.name}</strong> · Ref <code>{selectedSchool.refNum}</code>
                   </p>
@@ -346,29 +370,22 @@ export const MasterAdminDeveloperLayerPage = () => {
                     onChange={(e) => void handleDocPick(e.target.files?.[0] ?? null)}
                   />
                   {docUrl ? <p className="admin-form-hint mt-2 mb-0">Uploaded.</p> : null}
-                </>
+                </div>
               ) : null}
 
-              {wizardStep === 'features' ? (
-                <>
-                  <p className="admin-form-hint">Choose which master admin sidebar areas this user can open (for this school only).</p>
-                  <div className="d-flex flex-column gap-2 mt-2">
-                    {MASTER_ADMIN_PORTAL_SECTION_OPTIONS.map((opt) => (
-                      <label key={opt.id} className="d-flex align-items-center gap-2 mb-0">
-                        <input
-                          type="checkbox"
-                          checked={selectedSections.includes(opt.id)}
-                          onChange={() => toggleSection(opt.id)}
-                        />
-                        <i className={`bi ${opt.icon}`} aria-hidden />
-                        {opt.label}
-                      </label>
-                    ))}
-                  </div>
-                </>
+              {wizardStep === 'features' && schoolId ? (
+                <MasterAdminPortalAccessPicker
+                  schoolId={schoolId}
+                  value={portalAccess}
+                  onChange={(next) => {
+                    setPortalAccess(next);
+                    setAccessValidationError(null);
+                  }}
+                  inlineError={accessValidationError}
+                />
               ) : null}
             </div>
-            <div className="admin-modal__footer d-flex justify-content-between gap-2">
+            <div className="admin-modal__footer master-admin-access-wizard__footer d-flex justify-content-between gap-2">
               <button type="button" className="admin-btn-secondary" onClick={() => setWizardOpen(false)}>
                 Cancel
               </button>
@@ -406,8 +423,8 @@ export const MasterAdminDeveloperLayerPage = () => {
                   <button
                     type="button"
                     className="admin-btn-primary"
-                    disabled={selectedSections.length === 0 || provisionMutation.isPending}
-                    onClick={() => provisionMutation.mutate()}
+                    disabled={portalAccess.sections.length === 0 || provisionMutation.isPending}
+                    onClick={handleProcessAccess}
                   >
                     {provisionMutation.isPending ? 'Processing…' : 'Process'}
                   </button>

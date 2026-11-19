@@ -12,6 +12,7 @@ import {
   type FiltersVisibility,
 } from '../constants/messagingFeatures';
 import { getApiErrorMessage } from '../utils/apiError';
+import { SuperAdminSchoolMasterAdminWizard } from '../components/superAdmin/SuperAdminSchoolMasterAdminWizard';
 
 export const SchoolDetails = () => { 
   const { id } = useParams<{ id: string }>();
@@ -104,6 +105,7 @@ export const SchoolDetails = () => {
   const [popupShow, setPopupShow] = useState<boolean>(false);
   const [popupType, setPopupType] = useState<'success' | 'error'>('success');
   const [popupMessage, setPopupMessage] = useState<string>('');
+  const [masterAdminWizardOpen, setMasterAdminWizardOpen] = useState(false);
 
   // Update selected features and status when school data loads
   useEffect(() => {
@@ -226,14 +228,30 @@ export const SchoolDetails = () => {
           >
             ← Back to Dashboard
           </button>
-          <h1 style={{
-            fontSize: '2rem',
-            fontWeight: 'normal',
-            color: '#1a1f2e',
-            marginBottom: '2rem'
-          }}>
-            {school.name}
-          </h1>
+          <div
+            className="d-flex flex-wrap align-items-center justify-content-between gap-3"
+            style={{ marginBottom: '2rem' }}
+          >
+            <h1
+              style={{
+                fontSize: '2rem',
+                fontWeight: 'normal',
+                color: '#1a1f2e',
+                marginBottom: 0,
+              }}
+            >
+              {school.name}
+            </h1>
+            <button
+              type="button"
+              className="btn btn-dark"
+              style={{ borderRadius: 0, whiteSpace: 'nowrap' }}
+              onClick={() => setMasterAdminWizardOpen(true)}
+            >
+              <i className="bi bi-shield-lock me-2" aria-hidden />
+              Manage school with Master admin
+            </button>
+          </div>
 
           <div className="card border-0 shadow-sm mb-4" style={{ borderRadius: '0px' }}>
             <div className="card-body p-4">
@@ -538,6 +556,24 @@ export const SchoolDetails = () => {
         type={popupType}
         message={popupMessage}
         onClose={() => setPopupShow(false)}
+      />
+
+      <SuperAdminSchoolMasterAdminWizard
+        open={masterAdminWizardOpen}
+        onClose={() => setMasterAdminWizardOpen(false)}
+        onSuccess={() => {
+          setPopupType('success');
+          setPopupMessage(
+            'School master admin provisioned. Onboarding email sent with a temporary password.',
+          );
+          setPopupShow(true);
+        }}
+        school={{
+          id: school.id,
+          name: school.name,
+          refNum: school.refNum,
+        }}
+        enabledFeatureCodes={school.enabledFeatures.map((f) => f.code)}
       />
     </div>
   );

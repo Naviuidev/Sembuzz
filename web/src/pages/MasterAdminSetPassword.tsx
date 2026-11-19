@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import {
+  AdminSetPasswordShell,
+  AdminSetPasswordShellLoading,
+} from '../components/AdminSetPasswordShell';
 import { useMasterAdminAuth } from '../contexts/MasterAdminAuthContext';
 import { defaultPortalPathForUser } from '../utils/masterAdminPortalAccess';
 import { getApiErrorMessage } from '../utils/apiError';
@@ -12,6 +16,11 @@ export const MasterAdminSetPassword = () => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [showPasswords, setShowPasswords] = useState({
+    current: false,
+    new: false,
+    confirm: false,
+  });
 
   useEffect(() => {
     if (!loading && !isAuthenticated) {
@@ -27,11 +36,11 @@ export const MasterAdminSetPassword = () => {
     e.preventDefault();
     setError('');
     if (newPassword !== confirmPassword) {
-      setError('New password and confirm password do not match');
+      setError('New password and confirm password do not match.');
       return;
     }
     if (newPassword.length < 8) {
-      setError('Password must be at least 8 characters');
+      setError('Password must be at least 8 characters.');
       return;
     }
     setSubmitting(true);
@@ -45,69 +54,40 @@ export const MasterAdminSetPassword = () => {
   };
 
   if (loading) {
-    return <div className="d-flex align-items-center justify-content-center min-h-screen">Loading…</div>;
+    return <AdminSetPasswordShellLoading variant="master" />;
   }
 
+  if (!isAuthenticated) {
+    return null;
+  }
+
+  const subtitle = user?.schoolName
+    ? `First sign-in for ${user.schoolName}. Use the temporary password from your welcome email.`
+    : 'Use the temporary password from your welcome email, then choose a new password.';
+
   return (
-    <div className="min-h-screen d-flex align-items-center justify-content-center" style={{ backgroundColor: '#fafafa' }}>
-      <div style={{ width: '100%', maxWidth: '440px', padding: '2rem' }}>
-        <h1 className="admin-page-title mb-1">Create your password</h1>
-        <p className="admin-form-hint mb-4">
-          {user?.schoolName
-            ? `First login for ${user.schoolName}. Use the temporary password from your email, then choose a new password.`
-            : 'Use your temporary password, then choose a new password.'}
-        </p>
-        {error ? <p className="admin-form-hint admin-form-hint--error">{error}</p> : null}
-        <form onSubmit={(e) => void handleSubmit(e)} className="d-flex flex-column gap-3">
-          <div>
-            <label className="form-label" htmlFor="ma-temp-pass">
-              Temporary password
-            </label>
-            <input
-              id="ma-temp-pass"
-              type="password"
-              className="form-control"
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              required
-              autoComplete="current-password"
-            />
-          </div>
-          <div>
-            <label className="form-label" htmlFor="ma-new-pass">
-              New password
-            </label>
-            <input
-              id="ma-new-pass"
-              type="password"
-              className="form-control"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              required
-              minLength={8}
-              autoComplete="new-password"
-            />
-          </div>
-          <div>
-            <label className="form-label" htmlFor="ma-confirm-pass">
-              Confirm new password
-            </label>
-            <input
-              id="ma-confirm-pass"
-              type="password"
-              className="form-control"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              required
-              minLength={8}
-              autoComplete="new-password"
-            />
-          </div>
-          <button type="submit" className="admin-btn-primary w-100" disabled={submitting}>
-            {submitting ? 'Saving…' : 'Save and continue'}
-          </button>
-        </form>
-      </div>
-    </div>
+    <AdminSetPasswordShell
+      variant="master"
+      subtitle={subtitle}
+      error={error}
+      loading={submitting}
+      currentPassword={currentPassword}
+      newPassword={newPassword}
+      confirmPassword={confirmPassword}
+      onCurrentPasswordChange={setCurrentPassword}
+      onNewPasswordChange={setNewPassword}
+      onConfirmPasswordChange={setConfirmPassword}
+      showCurrentPassword={showPasswords.current}
+      showNewPassword={showPasswords.new}
+      showConfirmPassword={showPasswords.confirm}
+      onToggleCurrentPassword={() => setShowPasswords((s) => ({ ...s, current: !s.current }))}
+      onToggleNewPassword={() => setShowPasswords((s) => ({ ...s, new: !s.new }))}
+      onToggleConfirmPassword={() => setShowPasswords((s) => ({ ...s, confirm: !s.confirm }))}
+      onSubmit={handleSubmit}
+      panelTitle="Create your password"
+      submitLabel="Save and continue"
+      loadingLabel="Saving…"
+      footer={<a href="/master-admin/login">← Back to login</a>}
+    />
   );
 };

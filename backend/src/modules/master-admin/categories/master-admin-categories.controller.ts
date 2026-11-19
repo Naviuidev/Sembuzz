@@ -2,13 +2,16 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   Param,
   Post,
   Put,
   Query,
+  Req,
   UseGuards,
 } from '@nestjs/common';
+import type { Request } from 'express';
 import { MasterAdminGuard } from '../guards/master-admin.guard';
 import { CreateMasterAdminCategoryDto } from './dto/create-master-admin-category.dto';
 import { CreateMasterAdminSubCategoryDto } from './dto/create-master-admin-subcategory.dto';
@@ -22,8 +25,12 @@ export class MasterAdminCategoriesController {
   constructor(private readonly categoriesService: MasterAdminCategoriesService) {}
 
   @Get()
-  findAll(@Query('schoolId') schoolId: string) {
-    return this.categoriesService.findAll(schoolId);
+  findAll(@Query('schoolId') schoolId: string, @Req() req: Request) {
+    const actor = req['user'] as { role?: string; schoolId?: string } | undefined;
+    if (actor?.role === 'school_master_admin' && actor.schoolId && actor.schoolId !== schoolId) {
+      throw new ForbiddenException('Cannot access categories for another school.');
+    }
+    return this.categoriesService.findAll(schoolId, actor);
   }
 
   @Post('subcategories')

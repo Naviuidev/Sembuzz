@@ -6,10 +6,12 @@ import { SchoolsService } from './schools.service';
 import { FeaturesService } from '../features/features.service';
 import { FeaturesController } from '../features/features.controller';
 import { EmailService } from './email.service';
+import { MasterAdminDeveloperLayerModule } from '../../master-admin/developer-layer/master-admin-developer-layer.module';
 
 @Module({
   imports: [
     ConfigModule,
+    MasterAdminDeveloperLayerModule,
     JwtModule.register({
       secret: process.env.JWT_SECRET || 'your-secret-key-change-in-production',
       signOptions: { expiresIn: '24h' },

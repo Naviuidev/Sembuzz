@@ -26,6 +26,7 @@ const SECTION_LABELS: Record<MasterAdminSchoolSectionId, string> = {
   social: 'Social share',
   users: 'Users',
   categories: 'Categories',
+  subcategories: 'Subcategories',
   'external-config': 'External config',
   upcoming: 'Upcoming news',
   analytics: 'Analytics',

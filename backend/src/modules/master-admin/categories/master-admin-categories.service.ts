@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CategoriesService } from '../../school-admin/categories/categories.service';
 import { CreateCategoryDto } from '../../school-admin/dto/create-category.dto';
@@ -23,9 +23,36 @@ export class MasterAdminCategoriesService {
     }
   }
 
-  async findAll(schoolId: string) {
+  async findAll(
+    schoolId: string,
+    actor?: {
+      role?: string;
+      schoolId?: string;
+      allowedCategoryIds?: string[];
+      allowedSubCategoryIds?: string[];
+    },
+  ) {
     await this.ensureSchool(schoolId);
-    return this.categories.findAll(schoolId);
+    const list = await this.categories.findAll(schoolId);
+    if (!actor || actor.role === 'master_admin') {
+      return list;
+    }
+    if (actor.role === 'school_master_admin' && actor.schoolId !== schoolId) {
+      throw new ForbiddenException('Cannot access categories for another school.');
+    }
+    const categoryIds = actor.allowedCategoryIds ?? [];
+    const subCategoryIds = actor.allowedSubCategoryIds ?? [];
+    if (categoryIds.length === 0 && subCategoryIds.length === 0) {
+      return list;
+    }
+    const catSet = new Set(categoryIds);
+    const subSet = new Set(subCategoryIds);
+    return list
+      .filter((c) => catSet.has(c.id))
+      .map((c) => ({
+        ...c,
+        subcategories: (c.subcategories ?? []).filter((s) => subSet.has(s.id)),
+      }));
   }
 
   async findOne(schoolId: string, id: string) {

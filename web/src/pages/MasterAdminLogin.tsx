@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AdminLoginShell } from '../components/AdminLoginShell';
 import { useMasterAdminAuth } from '../contexts/MasterAdminAuthContext';
 import { defaultPortalPathForUser } from '../utils/masterAdminPortalAccess';
@@ -11,10 +11,23 @@ export const MasterAdminLogin = () => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const { login, isAuthenticated, user } = useMasterAdminAuth();
+  const [inviteCleared, setInviteCleared] = useState(false);
+  const { login, logout, isAuthenticated, user, loading: authLoading } = useMasterAdminAuth();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const inviteHandled = useRef(false);
+  const inviteFlow = searchParams.get('invite') === '1';
 
   useEffect(() => {
+    if (!inviteFlow || inviteHandled.current || authLoading) return;
+    inviteHandled.current = true;
+    logout();
+    setInviteCleared(true);
+    setSearchParams({}, { replace: true });
+  }, [inviteFlow, authLoading, logout, setSearchParams]);
+
+  useEffect(() => {
+    if (inviteFlow && !inviteCleared) return;
     if (isAuthenticated && user) {
       navigate(
         user.isFirstLogin && user.role === 'school_master_admin'
@@ -23,7 +36,11 @@ export const MasterAdminLogin = () => {
         { replace: true },
       );
     }
-  }, [isAuthenticated, user, navigate]);
+  }, [isAuthenticated, user, navigate, inviteFlow, inviteCleared]);
+
+  if (inviteFlow && !inviteCleared) {
+    return <div className="d-flex align-items-center justify-content-center min-h-screen">Loading…</div>;
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

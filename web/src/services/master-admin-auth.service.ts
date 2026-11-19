@@ -16,6 +16,8 @@ export interface MasterAdminUser {
   schoolId: string | null;
   schoolName: string | null;
   allowedPortalSections: string[] | null;
+  allowedCategoryIds?: string[] | null;
+  allowedSubCategoryIds?: string[] | null;
   isFirstLogin: boolean;
 }
 

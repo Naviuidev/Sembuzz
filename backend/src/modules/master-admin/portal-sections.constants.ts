@@ -6,6 +6,7 @@ export const MASTER_ADMIN_PORTAL_SECTIONS = [
   'social',
   'users',
   'categories',
+  'subcategories',
   'external-config',
   'upcoming',
   'analytics',

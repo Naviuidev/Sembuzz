@@ -1311,7 +1311,7 @@ export class EmailService {
   }) {
     const { adminEmail, adminName, schoolName, schoolRefNum, tempPassword } = params;
     const frontend = process.env.FRONTEND_URL || 'http://localhost:5173';
-    const loginUrl = `${frontend}/master-admin/login`;
+    const loginUrl = `${frontend}/master-admin/login?invite=1`;
     const mailOptions = {
       from: process.env.SMTP_FROM || process.env.SMTP_USER,
       to: adminEmail,
@@ -1323,29 +1323,35 @@ export class EmailService {
           <style>
             body { font-family: 'Poppins', Arial, sans-serif; line-height: 1.6; color: #333; }
             .container { max-width: 600px; margin: 0 auto; padding: 20px; }
-            .header { background-color: #1a1f2e; color: white; padding: 20px; text-align: center; border-radius: 8px 8px 0 0; }
-            .content { background-color: #f8f9fa; padding: 30px; border-radius: 0 0 8px 8px; }
-            .credentials { background-color: white; padding: 20px; border-radius: 8px; margin: 20px 0; border-left: 4px solid #1a1f2e; }
-            .button { display: inline-block; padding: 12px 30px; background-color: #1a1f2e; color: white; text-decoration: none; border-radius: 50px; margin-top: 20px; }
+            .header { background-color: #b45309; color: #ffffff; padding: 20px; text-align: center; border-radius: 8px 8px 0 0; }
+            .content { background-color: #fffbf5; padding: 30px; border-radius: 0 0 8px 8px; }
+            .credentials { background-color: white; padding: 20px; border-radius: 8px; margin: 20px 0; border-left: 4px solid #b45309; }
           </style>
         </head>
         <body>
           <div class="container">
-            <div class="header"><h1>School Master Admin access</h1></div>
+            <div class="header"><h1 style="margin:0;font-size:1.35rem;font-weight:600;">School Master Admin access</h1></div>
             <div class="content">
               <p>Hello ${adminName},</p>
               <p>You have been granted scoped master admin access for <strong>${schoolName}</strong> (${schoolRefNum}) on SemBuzz.</p>
               <div class="credentials">
-                <p><strong>Login URL:</strong> Master Admin portal</p>
                 <p><strong>User ID:</strong> ${adminEmail}</p>
                 <p><strong>Temporary password:</strong> <code>${tempPassword}</code></p>
               </div>
               <ol>
-                <li>Sign in at the master admin login page using your <strong>email</strong> and temporary password.</li>
+                <li>Open the login page below and sign in with your <strong>email</strong> and temporary password (nothing is pre-filled or auto-signed-in).</li>
                 <li>Create a new password on first login.</li>
                 <li>You will only see data and sidebar tools enabled for your school.</li>
               </ol>
-              <p><a href="${loginUrl}" class="button">Sign in</a></p>
+              <p style="margin-top: 28px; text-align: center;">
+                <a
+                  href="${loginUrl}"
+                  style="display:inline-block;padding:14px 32px;background-color:#b45309;border:2px solid #b45309;text-decoration:none;border-radius:8px;font-weight:600;font-size:15px;mso-padding-alt:14px 32px;"
+                >
+                  <span style="color:#ffffff !important;-webkit-text-fill-color:#ffffff;text-decoration:none;">Go to Master Admin login</span>
+                </a>
+              </p>
+              <p style="font-size:13px;color:#6c757d;margin-top:16px;">If the button does not work, copy this link: ${loginUrl}</p>
             </div>
           </div>
         </body>

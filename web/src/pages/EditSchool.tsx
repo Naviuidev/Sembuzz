@@ -17,6 +17,7 @@ import {
 } from '../constants/messagingFeatures';
 import type { Feature } from '../services/schools.service';
 import { StatusPopup } from '../components/StatusPopup';
+import { SuperAdminSchoolMasterAdminWizard } from '../components/superAdmin/SuperAdminSchoolMasterAdminWizard';
 
 function AdminSearchField({
   value,
@@ -74,6 +75,7 @@ export function EditSchoolPanel({ onCancel }: EditSchoolPanelProps = {}) {
   const [popupType, setPopupType] = useState<'success' | 'error'>('success');
   const [popupMessage, setPopupMessage] = useState<string>('');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<boolean>(false);
+  const [masterAdminWizardOpen, setMasterAdminWizardOpen] = useState(false);
 
   const { data: schools } = useQuery({
     queryKey: ['schools'],
@@ -340,10 +342,20 @@ export function EditSchoolPanel({ onCancel }: EditSchoolPanelProps = {}) {
           <>
             <div className="admin-panel__header">
               <h2 className="admin-panel__title">{school?.name ?? 'Edit school'}</h2>
-              <button type="button" className="admin-btn-secondary" onClick={resetSelection}>
-                <i className="bi bi-arrow-left me-2" aria-hidden />
-                Back to list
-              </button>
+              <div className="d-flex flex-wrap align-items-center gap-2">
+                <button
+                  type="button"
+                  className="admin-btn-primary"
+                  onClick={() => setMasterAdminWizardOpen(true)}
+                >
+                  <i className="bi bi-shield-lock me-2" aria-hidden />
+                  Manage school with Master admin
+                </button>
+                <button type="button" className="admin-btn-secondary" onClick={resetSelection}>
+                  <i className="bi bi-arrow-left me-2" aria-hidden />
+                  Back to list
+                </button>
+              </div>
             </div>
             <div className="admin-panel__body">
               <form className="admin-form" onSubmit={handleSubmit}>
@@ -605,6 +617,26 @@ export function EditSchoolPanel({ onCancel }: EditSchoolPanelProps = {}) {
       ) : null}
 
       <StatusPopup show={popupShow} type={popupType} message={popupMessage} onClose={() => setPopupShow(false)} />
+
+      {school && selectedSchoolId ? (
+        <SuperAdminSchoolMasterAdminWizard
+          open={masterAdminWizardOpen}
+          onClose={() => setMasterAdminWizardOpen(false)}
+          onSuccess={() => {
+            setPopupType('success');
+            setPopupMessage(
+              'School master admin provisioned. Onboarding email sent with a temporary password.',
+            );
+            setPopupShow(true);
+          }}
+          school={{
+            id: school.id,
+            name: school.name,
+            refNum: school.refNum,
+          }}
+          enabledFeatureCodes={(formData.selectedFeatures ?? school.enabledFeatures.map((f) => f.code)) as string[]}
+        />
+      ) : null}
     </>
   );
 }

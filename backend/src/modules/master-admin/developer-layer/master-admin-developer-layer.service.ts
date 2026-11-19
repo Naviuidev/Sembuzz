@@ -9,6 +9,11 @@ import * as crypto from 'crypto';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { EmailService } from '../../super-admin/schools/email.service';
 import { ProvisionSchoolMasterAdminDto } from './dto/provision-school-master-admin.dto';
+import {
+  assertCategoryScopeBelongsToSchool,
+  assertValidSchoolMasterAdminPortalAccess,
+  parseSchoolMasterAdminPortalAccess,
+} from '../school-master-admin-portal-access.util';
 
 @Injectable()
 export class MasterAdminDeveloperLayerService {
@@ -33,12 +38,15 @@ export class MasterAdminDeveloperLayerService {
         school: { select: { id: true, name: true, refNum: true, image: true } },
       },
     });
-    return rows.map((row) => ({
-      ...row,
-      allowedPortalSections: Array.isArray(row.allowedPortalSections)
-        ? (row.allowedPortalSections as string[])
-        : [],
-    }));
+    return rows.map((row) => {
+      const parsed = parseSchoolMasterAdminPortalAccess(row.allowedPortalSections);
+      return {
+        ...row,
+        allowedPortalSections: parsed.sections,
+        allowedCategoryIds: parsed.categoryIds,
+        allowedSubCategoryIds: parsed.subCategoryIds,
+      };
+    });
   }
 
   async provisionEmailAccess(dto: ProvisionSchoolMasterAdminDto) {
@@ -58,6 +66,18 @@ export class MasterAdminDeveloperLayerService {
       throw new ConflictException('A school master admin already exists for this email.');
     }
 
+    const portalAccess = assertValidSchoolMasterAdminPortalAccess({
+      sections: dto.allowedPortalSections,
+      categoryIds: dto.allowedCategoryIds,
+      subCategoryIds: dto.allowedSubCategoryIds,
+    });
+    await assertCategoryScopeBelongsToSchool(
+      this.prisma,
+      school.id,
+      portalAccess.categoryIds,
+      portalAccess.subCategoryIds,
+    );
+
     const tempPassword = crypto.randomBytes(8).toString('hex');
     const hashed = await bcrypt.hash(tempPassword, 10);
     const name = `${dto.firstName.trim()} ${dto.lastName.trim()}`.trim();
@@ -71,7 +91,7 @@ export class MasterAdminDeveloperLayerService {
         lastName: dto.lastName.trim(),
         accessMethod: 'email',
         verificationDocumentUrl: dto.verificationDocumentUrl?.trim() || null,
-        allowedPortalSections: dto.allowedPortalSections,
+        allowedPortalSections: portalAccess.stored as object,
         isFirstLogin: true,
         isActive: true,
       },
@@ -96,7 +116,9 @@ export class MasterAdminDeveloperLayerService {
 
     return {
       ...admin,
-      allowedPortalSections: dto.allowedPortalSections,
+      allowedPortalSections: portalAccess.sections,
+      allowedCategoryIds: portalAccess.categoryIds,
+      allowedSubCategoryIds: portalAccess.subCategoryIds,
       emailSent: true,
     };
   }

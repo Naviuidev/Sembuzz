@@ -27,6 +27,7 @@ import { Queries } from './pages/Queries';
 import { Features } from './pages/Features';
 import { SuperAdminEventSync } from './pages/SuperAdminEventSync';
 import { SuperAdminJsonUpload } from './pages/SuperAdminJsonUpload';
+import { SuperAdminMasterAdminConfig } from './pages/SuperAdminMasterAdminConfig';
 import { SchoolAdminLogin } from './pages/SchoolAdminLogin';
 import { SchoolAdminDashboard } from './pages/SchoolAdminDashboard';
 import { SchoolAdminCategories } from './pages/SchoolAdminCategories';
@@ -93,6 +94,7 @@ import { MasterAdminPostsPage } from './pages/MasterAdminPostsPage';
 import { MasterAdminSocialPage } from './pages/MasterAdminSocialPage';
 import { MasterAdminUsersPage } from './pages/MasterAdminUsersPage';
 import { MasterAdminCategoriesPage } from './pages/MasterAdminCategoriesPage';
+import { MasterAdminSubcategoriesPage } from './pages/MasterAdminSubcategoriesPage';
 import { MasterAdminExternalConfigPage } from './pages/MasterAdminExternalConfigPage';
 import { MasterAdminUpcomingPage } from './pages/MasterAdminUpcomingPage';
 import { MasterAdminAnalyticsPage } from './pages/MasterAdminAnalyticsPage';
@@ -207,6 +209,14 @@ const SuperAdminRoutes = () => {
         element={
           <ProtectedRoute>
             <Features />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="master-admin-config"
+        element={
+          <ProtectedRoute>
+            <SuperAdminMasterAdminConfig />
           </ProtectedRoute>
         }
       />
@@ -678,8 +688,12 @@ const MasterAdminRoutes = () => {
     return <div className="d-flex align-items-center justify-content-center min-h-screen">Loading...</div>;
   }
 
+  const isInviteLogin =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('invite') === '1';
+
   const loginRedirect =
-    isAuthenticated && user
+    !isInviteLogin && isAuthenticated && user
       ? user.isFirstLogin && user.role === 'school_master_admin'
         ? '/master-admin/set-password'
         : defaultPortalPathForUser(user)
@@ -768,6 +782,14 @@ const MasterAdminRoutes = () => {
         element={
           <MasterAdminProtectedRoute>
             <MasterAdminCategoriesPage />
+          </MasterAdminProtectedRoute>
+        }
+      />
+      <Route
+        path="subcategories"
+        element={
+          <MasterAdminProtectedRoute>
+            <MasterAdminSubcategoriesPage />
           </MasterAdminProtectedRoute>
         }
       />

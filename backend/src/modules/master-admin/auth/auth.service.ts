@@ -10,6 +10,7 @@ import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { MasterAdminLoginDto } from '../dto/login.dto';
 import { SetMasterAdminPasswordDto } from '../dto/set-master-admin-password.dto';
+import { parseSchoolMasterAdminPortalAccess } from '../school-master-admin-portal-access.util';
 import { MasterAdminJwtPayload } from '../types/master-admin-jwt.types';
 
 const MASTER_ADMIN_ID = 'master-admin';
@@ -73,9 +74,7 @@ export class MasterAdminAuthService {
     allowedPortalSections: unknown;
     school: { name: string };
   }) {
-    const sections = Array.isArray(admin.allowedPortalSections)
-      ? (admin.allowedPortalSections as string[])
-      : [];
+    const parsed = parseSchoolMasterAdminPortalAccess(admin.allowedPortalSections);
     const name = `${admin.firstName} ${admin.lastName}`.trim();
     const payload: MasterAdminJwtPayload = {
       sub: admin.id,
@@ -84,7 +83,9 @@ export class MasterAdminAuthService {
       name,
       schoolId: admin.schoolId,
       schoolName: admin.school.name,
-      allowedPortalSections: sections,
+      allowedPortalSections: parsed.sections,
+      allowedCategoryIds: parsed.categoryIds,
+      allowedSubCategoryIds: parsed.subCategoryIds,
       isFirstLogin: admin.isFirstLogin,
     };
     return {
@@ -97,7 +98,9 @@ export class MasterAdminAuthService {
         email: admin.email,
         schoolId: admin.schoolId,
         schoolName: admin.school.name,
-        allowedPortalSections: sections,
+        allowedPortalSections: parsed.sections,
+        allowedCategoryIds: parsed.categoryIds,
+        allowedSubCategoryIds: parsed.subCategoryIds,
         isFirstLogin: admin.isFirstLogin,
       },
     };
@@ -154,9 +157,7 @@ export class MasterAdminAuthService {
       throw new UnauthorizedException('User not found');
     }
 
-    const sections = Array.isArray(admin.allowedPortalSections)
-      ? (admin.allowedPortalSections as string[])
-      : [];
+    const parsed = parseSchoolMasterAdminPortalAccess(admin.allowedPortalSections);
 
     return {
       id: admin.id,
@@ -166,7 +167,9 @@ export class MasterAdminAuthService {
       email: admin.email,
       schoolId: admin.schoolId,
       schoolName: admin.school.name,
-      allowedPortalSections: sections,
+      allowedPortalSections: parsed.sections,
+      allowedCategoryIds: parsed.categoryIds,
+      allowedSubCategoryIds: parsed.subCategoryIds,
       isFirstLogin: admin.isFirstLogin,
     };
   }

@@ -81,10 +81,19 @@ export class SchoolsService {
       adsAdminEmail,
       tenure,
       filtersVisibility,
+      skipSchoolAdmin,
     } = createSchoolDto;
 
     const hasAdsFeature = selectedFeatures.includes('ADS');
     const hasFiltersFeature = selectedFeatures.includes('FILTERS');
+
+    if (skipSchoolAdmin) {
+      if (hasAdsFeature) {
+        throw new BadRequestException(
+          'When managing with Master Admin only, create the school without the Ads feature first, or use the standard School Admin flow.',
+        );
+      }
+    }
 
     if (hasFiltersFeature && !filtersVisibility) {
       throw new BadRequestException(
@@ -96,7 +105,7 @@ export class SchoolsService {
     }
 
     // When Ads feature is selected, Ads Admin email is required
-    if (hasAdsFeature && (!adsAdminEmail || !adsAdminEmail.trim())) {
+    if (!skipSchoolAdmin && hasAdsFeature && (!adsAdminEmail || !adsAdminEmail.trim())) {
       throw new BadRequestException('Ads Admin email is required when the Ads feature is selected.');
     }
 
@@ -105,30 +114,34 @@ export class SchoolsService {
       throw new BadRequestException('State is required for US schools');
     }
 
-    // Validate that admin email domain matches the domain field (normalize: strip leading @ from domain)
-    const emailDomain = adminEmail.split('@')[1]?.toLowerCase().trim();
     const normalizedDomain = (domain || '').replace(/^@?\.?/, '').toLowerCase().trim();
-    if (!emailDomain || emailDomain !== normalizedDomain) {
-      throw new BadRequestException(
-        `Admin email domain (${emailDomain || 'invalid'}) must match the school domain (${domain})`,
-      );
-    }
+    let normalizedAdminEmail: string | null = null;
 
-    const normalizedAdminEmail = this.platformUserService.normalizeEmail(adminEmail);
+    if (!skipSchoolAdmin) {
+      if (!adminEmail?.trim()) {
+        throw new BadRequestException('School Admin email is required unless you skip School Admin.');
+      }
+      const emailDomain = adminEmail.split('@')[1]?.toLowerCase().trim();
+      if (!emailDomain || emailDomain !== normalizedDomain) {
+        throw new BadRequestException(
+          `Admin email domain (${emailDomain || 'invalid'}) must match the school domain (${domain})`,
+        );
+      }
+      normalizedAdminEmail = this.platformUserService.normalizeEmail(adminEmail);
 
-    // Check if admin email already exists
-    const existingPlatformUser = await this.platformUserService.findByEmail(normalizedAdminEmail);
-    if (existingPlatformUser) {
-      const existingSchoolAdmin = await this.client.schoolAdmin.findFirst({
-        where: { platformUserId: existingPlatformUser.id },
-      });
-      if (existingSchoolAdmin) {
-        throw new BadRequestException('This User ID already has a School Admin role assigned.');
+      const existingPlatformUser = await this.platformUserService.findByEmail(normalizedAdminEmail);
+      if (existingPlatformUser) {
+        const existingSchoolAdmin = await this.client.schoolAdmin.findFirst({
+          where: { platformUserId: existingPlatformUser.id },
+        });
+        if (existingSchoolAdmin) {
+          throw new BadRequestException('This User ID already has a School Admin role assigned.');
+        }
       }
     }
 
     let adsPlatformUserId: string | null = null;
-    if (hasAdsFeature && adsAdminEmail) {
+    if (!skipSchoolAdmin && hasAdsFeature && adsAdminEmail) {
       const normalizedAdsEmail = this.platformUserService.normalizeEmail(adsAdminEmail);
       const adsPlatformUser = await this.platformUserService.findByEmail(normalizedAdsEmail);
       if (adsPlatformUser) {
@@ -156,27 +169,27 @@ export class SchoolsService {
     // Generate ref number
     const refNum = await this.generateRefNum();
 
-    // Generate temporary password for school admin
-    const tempPassword = await this.generateTemporaryPassword();
-    const hashedPassword = await bcrypt.hash(tempPassword, 10);
+    let tempPassword: string | null = null;
+    let hashedPassword: string | null = null;
+    if (!skipSchoolAdmin) {
+      tempPassword = await this.generateTemporaryPassword();
+      hashedPassword = await bcrypt.hash(tempPassword, 10);
+    }
 
-    // If Ads feature: generate temp password for Ads Admin
     let adsTempPassword: string | null = null;
     let hashedAdsPassword: string | null = null;
-    if (hasAdsFeature && adsAdminEmail) {
+    if (!skipSchoolAdmin && hasAdsFeature && adsAdminEmail) {
       adsTempPassword = await this.generateTemporaryPassword();
       hashedAdsPassword = await bcrypt.hash(adsTempPassword, 10);
     }
 
-    // Extract admin name from email (or use email as name)
-    const adminName = adminEmail.split('@')[0] || 'School Admin';
-    const adsAdminName = (hasAdsFeature && adsAdminEmail) ? adsAdminEmail.split('@')[0] || 'Ads Admin' : null;
+    const adminName = !skipSchoolAdmin && adminEmail ? adminEmail.split('@')[0] || 'School Admin' : null;
+    const adsAdminName = !skipSchoolAdmin && hasAdsFeature && adsAdminEmail ? adsAdminEmail.split('@')[0] || 'Ads Admin' : null;
 
-    // Create school and admin in transaction
     let result: {
       school: any;
-      admin: any;
-      tempPassword: string;
+      admin: any | null;
+      tempPassword: string | null;
       features: any[];
       adsAdmin?: any;
       adsTempPassword?: string;
@@ -208,22 +221,23 @@ export class SchoolsService {
           data: schoolData,
         });
 
-        const schoolAdminPlatformUser = await this.platformUserService.findOrCreateByEmail(
-          normalizedAdminEmail,
-          tx,
-        );
-
-        // Create school admin
-        const admin = await (tx as any).schoolAdmin.create({
-          data: {
-            platformUserId: schoolAdminPlatformUser.id,
-            name: adminName,
-            email: schoolAdminPlatformUser.email,
-            password: hashedPassword,
-            schoolId: school.id,
-            isActive: true,
-          },
-        });
+        let admin: any = null;
+        if (!skipSchoolAdmin && normalizedAdminEmail && hashedPassword && adminName) {
+          const schoolAdminPlatformUser = await this.platformUserService.findOrCreateByEmail(
+            normalizedAdminEmail,
+            tx,
+          );
+          admin = await (tx as any).schoolAdmin.create({
+            data: {
+              platformUserId: schoolAdminPlatformUser.id,
+              name: adminName,
+              email: schoolAdminPlatformUser.email,
+              password: hashedPassword,
+              schoolId: school.id,
+              isActive: true,
+            },
+          });
+        }
 
         // Create school-feature mappings
         await Promise.all(
@@ -240,7 +254,7 @@ export class SchoolsService {
 
         // If Ads feature: create Ads Admin for this school
         let adsAdmin: any = undefined;
-        if (hasAdsFeature && adsAdminEmail && hashedAdsPassword) {
+        if (!skipSchoolAdmin && hasAdsFeature && adsAdminEmail && hashedAdsPassword) {
           const adsPlatformUser = await this.platformUserService.findOrCreateByEmail(
             this.platformUserService.normalizeEmail(adsAdminEmail),
             tx,
@@ -313,27 +327,28 @@ export class SchoolsService {
       throw error;
     }
 
-    // Send onboarding email with credentials (non-blocking - don't fail school creation if email fails)
     let emailSent = false;
     let emailError: string | null = null;
-    try {
-      await this.emailService.sendOnboardingEmail(
-        adminEmail,
-        schoolName,
-        refNum,
-        result.tempPassword,
-        {
-          country,
-          state: country === 'US' ? state : undefined,
-          city,
-          tenure,
-          features: features.map((f) => f.name),
-        },
-      );
-      emailSent = true;
-    } catch (error: any) {
-      console.error('[SchoolsService] Email sending failed, but school was created successfully:', error);
-      emailError = error.message || 'Unknown error';
+    if (!skipSchoolAdmin && adminEmail && result.tempPassword) {
+      try {
+        await this.emailService.sendOnboardingEmail(
+          adminEmail,
+          schoolName,
+          refNum,
+          result.tempPassword,
+          {
+            country,
+            state: country === 'US' ? state : undefined,
+            city,
+            tenure,
+            features: features.map((f) => f.name),
+          },
+        );
+        emailSent = true;
+      } catch (error: any) {
+        console.error('[SchoolsService] Email sending failed, but school was created successfully:', error);
+        emailError = error.message || 'Unknown error';
+      }
     }
 
     // If Ads Admin was created: send Ads Admin onboarding email
@@ -356,10 +371,15 @@ export class SchoolsService {
 
     const credentials: Record<string, unknown> = {
       refNum,
-      tempPassword: result.tempPassword,
-      adminEmail,
-      schoolAdminEmailSent: emailSent,
-      ...(emailError ? { schoolAdminEmailError: emailError } : {}),
+      skipSchoolAdmin: !!skipSchoolAdmin,
+      ...(skipSchoolAdmin
+        ? {}
+        : {
+            tempPassword: result.tempPassword,
+            adminEmail,
+            schoolAdminEmailSent: emailSent,
+            ...(emailError ? { schoolAdminEmailError: emailError } : {}),
+          }),
     };
     if (result.adsAdmin && result.adsTempPassword && adsAdminEmail) {
       credentials.adsAdminEmail = adsAdminEmail.trim();
@@ -372,7 +392,10 @@ export class SchoolsService {
 
     const hasAds = !!(result.adsAdmin && adsAdminEmail);
     let message: string;
-    if (emailSent && (!hasAds || adsEmailSent)) {
+    if (skipSchoolAdmin) {
+      message =
+        'School created successfully without a School Admin. Provision a school master admin to manage this school from the Master Admin portal.';
+    } else if (emailSent && (!hasAds || adsEmailSent)) {
       message = hasAds
         ? 'School created successfully. Onboarding emails sent to School Admin and Ads Admin.'
         : 'School created successfully. Onboarding email sent to School Admin.';
@@ -400,12 +423,14 @@ export class SchoolsService {
         isActive: result.school.isActive,
         createdAt: result.school.createdAt,
       },
-      admin: {
-        id: result.admin.id,
-        name: result.admin.name,
-        email: result.admin.email,
-        password: result.tempPassword,
-      },
+      admin: result.admin
+        ? {
+            id: result.admin.id,
+            name: result.admin.name,
+            email: result.admin.email,
+            password: result.tempPassword,
+          }
+        : null,
       enabledFeatures: result.features.map((f) => ({
         code: f.code,
         name: f.name,

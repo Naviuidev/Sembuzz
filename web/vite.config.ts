@@ -67,6 +67,7 @@ export default defineConfig({
       '/super-admin/auth': { target: 'http://localhost:3000', changeOrigin: true },
       '/super-admin/features': { target: 'http://localhost:3000', changeOrigin: true },
       '/super-admin/support': { target: 'http://localhost:3000', changeOrigin: true },
+      '/super-admin/school-master-admins': { target: 'http://localhost:3000', changeOrigin: true },
       '/super-admin/external': {
         target: 'http://localhost:3000',
         changeOrigin: true,

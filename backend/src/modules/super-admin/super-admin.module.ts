@@ -6,9 +6,18 @@ import { FeaturesService } from './features/features.service';
 import { FetchEventsModule } from './fetch-events/fetch-events.module';
 import { EventAggregationModule } from '../event-aggregation/event-aggregation.module';
 import { ExternalModule } from './external/external.module';
+import { SuperAdminSchoolMasterAdminsModule } from './school-master-admins/school-master-admins.module';
 
 @Module({
-  imports: [AuthModule, SchoolsModule, SupportModule, FetchEventsModule, EventAggregationModule, ExternalModule],
+  imports: [
+    AuthModule,
+    SchoolsModule,
+    SupportModule,
+    FetchEventsModule,
+    EventAggregationModule,
+    ExternalModule,
+    SuperAdminSchoolMasterAdminsModule,
+  ],
   providers: [FeaturesService],
   exports: [FeaturesService],
 })

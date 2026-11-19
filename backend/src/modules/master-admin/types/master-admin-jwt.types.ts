@@ -9,5 +9,7 @@ export type MasterAdminJwtPayload = {
   schoolId?: string;
   schoolName?: string;
   allowedPortalSections?: string[];
+  allowedCategoryIds?: string[];
+  allowedSubCategoryIds?: string[];
   isFirstLogin?: boolean;
 };
