@@ -1,6 +1,9 @@
 import type { CSSProperties } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { useMasterAdminAuth } from '../contexts/MasterAdminAuthContext';
+import { getApiErrorMessage } from '../utils/apiError';
+import { isPlatformMasterAdmin } from '../utils/masterAdminPortalAccess';
 import { MasterAdminSchoolSectionContent } from '../components/masterAdmin/MasterAdminSchoolSectionViews';
 import { MasterAdminLayout } from '../components/MasterAdminLayout';
 import { MasterAdminSchoolSecondaryNav } from '../components/MasterAdminSchoolSecondaryNav';
@@ -42,18 +45,34 @@ function SectionPageTitle({ section, schoolName }: { section: MasterAdminSchoolS
 export const MasterAdminSchoolDetail = () => {
   const { schoolId, section: sectionParam } = useParams<{ schoolId: string; section?: string }>();
   const panelStyle = { '--admin-accent': ADMIN_PORTAL_ACCENTS.master } as CSSProperties;
+  const { user, loading: authLoading } = useMasterAdminAuth();
 
   const activeSection: MasterAdminSchoolSectionId =
     sectionParam && isMasterAdminSchoolSectionId(sectionParam) ? sectionParam : 'overview';
 
-  const { data: overview, isLoading, isError } = useQuery({
+  const { data: overview, isLoading, isError, error } = useQuery({
     queryKey: ['master-admin', 'schools', schoolId, 'overview'],
     queryFn: () => masterAdminSchoolsService.getOverview(schoolId!),
     enabled: Boolean(schoolId),
+    retry: 1,
   });
+
+  const loadErrorMessage = isError
+    ? getApiErrorMessage(error, 'Could not load this school.')
+    : null;
 
   if (!schoolId) {
     return <Navigate to="/master-admin/schools" replace />;
+  }
+
+  if (
+    !authLoading &&
+    user &&
+    !isPlatformMasterAdmin(user) &&
+    user.schoolId &&
+    schoolId !== user.schoolId
+  ) {
+    return <Navigate to={`/master-admin/schools/${user.schoolId}${sectionParam ? `/${sectionParam}` : ''}`} replace />;
   }
 
   if (sectionParam && !isMasterAdminSchoolSectionId(sectionParam)) {
@@ -82,7 +101,15 @@ export const MasterAdminSchoolDetail = () => {
           {isLoading ? (
             <p className="master-admin-detail-muted">Loading school…</p>
           ) : isError || !overview ? (
-            <p className="master-admin-detail-muted">Could not load this school.</p>
+            <div className="admin-empty-state">
+              <p className="master-admin-detail-muted mb-2">
+                {loadErrorMessage ?? 'Could not load this school.'}
+              </p>
+              <p className="admin-form-hint mb-0">
+                On the VPS: <code>pm2 logs sembuzz-api</code>, then <code>npx prisma migrate deploy</code> in{' '}
+                <code>backend/</code> and <code>pm2 restart sembuzz-api</code>.
+              </p>
+            </div>
           ) : (
             <>
               <SectionPageTitle section={activeSection} schoolName={overview.school.name} />
