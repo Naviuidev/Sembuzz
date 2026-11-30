@@ -9,6 +9,7 @@ import {
   type SchoolMasterAdminPortalAccessValue,
   validateSchoolMasterAdminPortalAccess,
 } from '../utils/schoolMasterAdminPortalAccess';
+import { MasterAdminDeveloperLayerSchoolAdminsTab } from '../components/masterAdmin/MasterAdminDeveloperLayerSchoolAdminsTab';
 import { masterAdminDeveloperLayerService } from '../services/master-admin-developer-layer.service';
 import { masterAdminSchoolsService } from '../services/master-admin-schools.service';
 import { imageSrc } from '../utils/image';
@@ -22,6 +23,13 @@ const ACCESS_OPTIONS = [
   { id: 'sso' as const, label: 'SSO access (coming soon)' },
 ];
 
+type DeveloperLayerTab = 'provision' | 'school-admins';
+
+const DEVELOPER_LAYER_TABS: { id: DeveloperLayerTab; label: string; icon: string }[] = [
+  { id: 'provision', label: 'Provision access', icon: 'bi-person-plus' },
+  { id: 'school-admins', label: 'School master admins', icon: 'bi-people' },
+];
+
 export const MasterAdminDeveloperLayerPage = () => {
   const panelStyle = { '--admin-accent': ADMIN_PORTAL_ACCENTS.master } as CSSProperties;
   const queryClient = useQueryClient();
@@ -29,7 +37,7 @@ export const MasterAdminDeveloperLayerPage = () => {
   const [action, setAction] = useState('');
   const [schoolId, setSchoolId] = useState('');
   const [accessMethod, setAccessMethod] = useState<'' | 'email' | 'sso'>('');
-  const [adminsPanelOpen, setAdminsPanelOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<DeveloperLayerTab>('provision');
   const [wizardOpen, setWizardOpen] = useState(false);
   const [wizardStep, setWizardStep] = useState<WizardStep>('email');
   const [email, setEmail] = useState('');
@@ -56,7 +64,7 @@ export const MasterAdminDeveloperLayerPage = () => {
 
   const schoolOptions = useMemo(() => schools.filter((s) => s.isActive), [schools]);
 
-  const { data: admins = [], isLoading: adminsLoading } = useQuery({
+  const { data: admins = [] } = useQuery({
     queryKey: ['master-admin', 'developer-layer', 'admins'],
     queryFn: masterAdminDeveloperLayerService.listAdmins,
   });
@@ -148,24 +156,33 @@ export const MasterAdminDeveloperLayerPage = () => {
           <div>
             <h1 className="admin-page-title mb-1">Developer layer</h1>
             <p className="admin-page-subtitle mb-0">
-              Select a school, then choose action and access type to provision a school master admin.
+              Provision new school master admins or manage existing accounts and their sidebar access.
             </p>
           </div>
-          <button
-            type="button"
-            className="admin-btn-secondary"
-            onClick={() => setAdminsPanelOpen(true)}
-            aria-haspopup="dialog"
-          >
-            <i className="bi bi-people me-2" aria-hidden />
-            School master admins
-            {admins.length > 0 ? (
-              <span className="admin-pill admin-pill--neutral ms-2 mb-0">{admins.length}</span>
-            ) : null}
-          </button>
         </div>
+        <nav className="admin-dashboard-badges admin-dashboard-badges--row mt-3" aria-label="Developer layer">
+          {DEVELOPER_LAYER_TABS.map(({ id, label, icon }) => (
+            <button
+              key={id}
+              type="button"
+              className={`admin-dashboard-badge${activeTab === id ? ' is-active' : ''}`}
+              onClick={() => setActiveTab(id)}
+            >
+              <i className={`bi ${icon} me-1`} aria-hidden />
+              {label}
+              {id === 'school-admins' && admins.length > 0 ? (
+                <span className="admin-pill admin-pill--neutral ms-2 mb-0" style={{ fontSize: '0.75rem' }}>
+                  {admins.length}
+                </span>
+              ) : null}
+            </button>
+          ))}
+        </nav>
       </header>
 
+      {activeTab === 'school-admins' ? <MasterAdminDeveloperLayerSchoolAdminsTab /> : null}
+
+      {activeTab === 'provision' ? (
       <section className="admin-panel master-admin-posts-school-filter" style={panelStyle}>
         <div className="admin-panel__body">
           <label className="admin-form-label" htmlFor="dl-school">
@@ -235,67 +252,9 @@ export const MasterAdminDeveloperLayerPage = () => {
           ) : null}
         </div>
       </section>
-
-      {adminsPanelOpen ? (
-        <div className="admin-modal-overlay" role="presentation" onClick={() => setAdminsPanelOpen(false)}>
-          <div
-            className="admin-modal admin-modal--lg"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="dl-admins-title"
-            onClick={(e) => e.stopPropagation()}
-            style={panelStyle}
-          >
-            <div className="admin-modal__header">
-              <h2 id="dl-admins-title" className="admin-modal__title">
-                School master admins
-              </h2>
-              <button
-                type="button"
-                className="admin-modal__close"
-                aria-label="Close"
-                onClick={() => setAdminsPanelOpen(false)}
-              >
-                <i className="bi bi-x-lg" aria-hidden />
-              </button>
-            </div>
-            <div className="admin-modal__body admin-table-responsive">
-              {adminsLoading ? (
-                <p className="master-admin-detail-muted mb-0">Loading…</p>
-              ) : admins.length === 0 ? (
-                <p className="master-admin-detail-muted mb-0">No school master admins provisioned yet.</p>
-              ) : (
-                <table className="admin-table">
-                  <thead>
-                    <tr>
-                      <th>Name</th>
-                      <th>Email</th>
-                      <th>School</th>
-                      <th>Access</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {admins.map((row) => (
-                      <tr key={row.id}>
-                        <td>
-                          {row.firstName} {row.lastName}
-                        </td>
-                        <td>{row.email}</td>
-                        <td>{row.school.name}</td>
-                        <td className="text-capitalize">{row.accessMethod}</td>
-                        <td>{row.isFirstLogin ? 'Awaiting first login' : 'Active'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          </div>
-        </div>
       ) : null}
 
-      {wizardOpen ? (
+      {activeTab === 'provision' && wizardOpen ? (
         <div className="admin-modal-overlay" role="presentation" onClick={() => setWizardOpen(false)}>
           <div
             className="admin-modal admin-modal--wide master-admin-access-wizard"

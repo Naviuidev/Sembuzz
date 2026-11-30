@@ -9,9 +9,17 @@ export type SchoolMasterAdminRow = {
   accessMethod: string;
   isActive: boolean;
   isFirstLogin: boolean;
-  allowedPortalSections: string[];
+  allowedPortalSections: MasterAdminPortalSectionId[];
+  allowedCategoryIds: string[];
+  allowedSubCategoryIds: string[];
   createdAt: string;
   school: { id: string; name: string; refNum: string; image: string | null };
+};
+
+export type UpdateSchoolMasterAdminPortalAccessPayload = {
+  allowedPortalSections: MasterAdminPortalSectionId[];
+  allowedCategoryIds?: string[];
+  allowedSubCategoryIds?: string[];
 };
 
 export type ProvisionSchoolMasterAdminPayload = {
@@ -41,6 +49,14 @@ export const masterAdminDeveloperLayerService = {
 
   provision: async (payload: ProvisionSchoolMasterAdminPayload) => {
     const response = await api.post('/master-admin/developer-layer/provision', payload);
+    return response.data;
+  },
+
+  updatePortalAccess: async (id: string, payload: UpdateSchoolMasterAdminPortalAccessPayload) => {
+    const response = await api.patch<SchoolMasterAdminRow>(
+      `/master-admin/developer-layer/admins/${id}/portal-access`,
+      payload,
+    );
     return response.data;
   },
 };

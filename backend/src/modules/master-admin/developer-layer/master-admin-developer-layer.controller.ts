@@ -3,6 +3,8 @@ import {
   Body,
   Controller,
   Get,
+  Param,
+  Patch,
   Post,
   UploadedFile,
   UseGuards,
@@ -14,6 +16,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { PlatformMasterAdminGuard } from '../guards/platform-master-admin.guard';
 import { ProvisionSchoolMasterAdminDto } from './dto/provision-school-master-admin.dto';
+import { UpdateSchoolMasterAdminPortalAccessDto } from './dto/update-school-master-admin-portal-access.dto';
 import { MasterAdminDeveloperLayerService } from './master-admin-developer-layer.service';
 
 const MAX_SIZE = 10 * 1024 * 1024;
@@ -62,5 +65,13 @@ export class MasterAdminDeveloperLayerController {
   @Post('provision')
   provision(@Body() body: ProvisionSchoolMasterAdminDto) {
     return this.developerLayerService.provisionEmailAccess(body);
+  }
+
+  @Patch('admins/:id/portal-access')
+  updatePortalAccess(
+    @Param('id') id: string,
+    @Body() body: UpdateSchoolMasterAdminPortalAccessDto,
+  ) {
+    return this.developerLayerService.updatePortalAccess(id, body);
   }
 }

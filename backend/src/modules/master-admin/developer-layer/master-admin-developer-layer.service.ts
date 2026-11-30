@@ -9,6 +9,7 @@ import * as crypto from 'crypto';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { EmailService } from '../../super-admin/schools/email.service';
 import { ProvisionSchoolMasterAdminDto } from './dto/provision-school-master-admin.dto';
+import { UpdateSchoolMasterAdminPortalAccessDto } from './dto/update-school-master-admin-portal-access.dto';
 import {
   assertCategoryScopeBelongsToSchool,
   assertValidSchoolMasterAdminPortalAccess,
@@ -120,6 +121,60 @@ export class MasterAdminDeveloperLayerService {
       allowedCategoryIds: portalAccess.categoryIds,
       allowedSubCategoryIds: portalAccess.subCategoryIds,
       emailSent: true,
+    };
+  }
+
+  async updatePortalAccess(adminId: string, dto: UpdateSchoolMasterAdminPortalAccessDto) {
+    const existing = await this.prisma.schoolMasterAdmin.findUnique({
+      where: { id: adminId },
+      select: {
+        id: true,
+        schoolId: true,
+        email: true,
+        firstName: true,
+        lastName: true,
+        accessMethod: true,
+        isActive: true,
+        isFirstLogin: true,
+        createdAt: true,
+        school: { select: { id: true, name: true, refNum: true, image: true } },
+      },
+    });
+    if (!existing) throw new NotFoundException('School master admin not found');
+
+    const portalAccess = assertValidSchoolMasterAdminPortalAccess({
+      sections: dto.allowedPortalSections,
+      categoryIds: dto.allowedCategoryIds,
+      subCategoryIds: dto.allowedSubCategoryIds,
+    });
+    await assertCategoryScopeBelongsToSchool(
+      this.prisma,
+      existing.schoolId,
+      portalAccess.categoryIds,
+      portalAccess.subCategoryIds,
+    );
+
+    const updated = await this.prisma.schoolMasterAdmin.update({
+      where: { id: adminId },
+      data: { allowedPortalSections: portalAccess.stored as object },
+      select: {
+        id: true,
+        email: true,
+        firstName: true,
+        lastName: true,
+        accessMethod: true,
+        isActive: true,
+        isFirstLogin: true,
+        createdAt: true,
+        school: { select: { id: true, name: true, refNum: true, image: true } },
+      },
+    });
+
+    return {
+      ...updated,
+      allowedPortalSections: portalAccess.sections,
+      allowedCategoryIds: portalAccess.categoryIds,
+      allowedSubCategoryIds: portalAccess.subCategoryIds,
     };
   }
 }
