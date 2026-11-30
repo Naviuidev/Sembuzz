@@ -1,4 +1,5 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import type { MasterAdminJwtPayload } from '../types/master-admin-jwt.types';
 import { PrismaService } from '../../../prisma/prisma.service';
 import {
@@ -25,9 +26,174 @@ function uniqueAdmins<T extends { id: string }>(admins: T[]): T[] {
   });
 }
 
+type OverviewAdmin = { id: string; name: string; email: string; isActive: boolean };
+type OverviewCategoryTreeRow = {
+  id: string;
+  name: string;
+  admins: OverviewAdmin[];
+  subcategories: { id: string; name: string; admins: OverviewAdmin[] }[];
+};
+
 @Injectable()
 export class MasterAdminSchoolsService {
+  private readonly logger = new Logger(MasterAdminSchoolsService.name);
+
   constructor(private prisma: PrismaService) {}
+
+  private async overviewTry<T>(label: string, fn: () => Promise<T>, fallback: T): Promise<T> {
+    try {
+      return await fn();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.warn(`School overview ${label} failed: ${msg}`);
+      return fallback;
+    }
+  }
+
+  private async loadSchoolForOverview(schoolId: string) {
+    const baseSelect = {
+      id: true,
+      refNum: true,
+      name: true,
+      image: true,
+      country: true,
+      state: true,
+      city: true,
+      domain: true,
+      tenure: true,
+      isActive: true,
+      createdAt: true,
+      updatedAt: true,
+    } as const;
+
+    try {
+      return await this.prisma.school.findUnique({
+        where: { id: schoolId },
+        select: { ...baseSelect, filtersVisibility: true },
+      });
+    } catch (err: unknown) {
+      if (
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        (err.code === 'P2022' || err.code === 'P2010')
+      ) {
+        const row = await this.prisma.school.findUnique({
+          where: { id: schoolId },
+          select: baseSelect,
+        });
+        return row ? { ...row, filtersVisibility: null } : null;
+      }
+      throw err;
+    }
+  }
+
+  private mapCategoryTreeFromFull(
+    categories: {
+      id: string;
+      name: string;
+      categoryAdmins: OverviewAdmin[];
+      categoryAdminCategories: { categoryAdmin: OverviewAdmin }[];
+      subcategories: {
+        id: string;
+        name: string;
+        subCategoryAdmins: OverviewAdmin[];
+        subCategoryAdminSubCategories: { subCategoryAdmin: OverviewAdmin }[];
+      }[];
+    }[],
+  ): OverviewCategoryTreeRow[] {
+    return categories.map((category) => ({
+      id: category.id,
+      name: category.name,
+      admins: uniqueAdmins([
+        ...category.categoryAdmins,
+        ...category.categoryAdminCategories.map((link) => link.categoryAdmin),
+      ]),
+      subcategories: category.subcategories.map((sub) => ({
+        id: sub.id,
+        name: sub.name,
+        admins: uniqueAdmins([
+          ...sub.subCategoryAdmins,
+          ...sub.subCategoryAdminSubCategories.map((link) => link.subCategoryAdmin),
+        ]),
+      })),
+    }));
+  }
+
+  private async loadCategoryTreeForOverview(schoolId: string): Promise<OverviewCategoryTreeRow[]> {
+    const fullInclude = {
+      categoryAdmins: { select: adminSelect },
+      categoryAdminCategories: {
+        include: { categoryAdmin: { select: adminSelect } },
+      },
+      subcategories: {
+        orderBy: { name: 'asc' as const },
+        include: {
+          subCategoryAdmins: { select: adminSelect },
+          subCategoryAdminSubCategories: {
+            include: { subCategoryAdmin: { select: adminSelect } },
+          },
+        },
+      },
+    };
+
+    try {
+      const categories = await this.prisma.category.findMany({
+        where: { schoolId },
+        orderBy: { name: 'asc' },
+        include: fullInclude,
+      });
+      return this.mapCategoryTreeFromFull(categories);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.warn(`School overview categories (full) failed: ${msg}`);
+    }
+
+    try {
+      const categories = await this.prisma.category.findMany({
+        where: { schoolId },
+        orderBy: { name: 'asc' },
+        include: {
+          categoryAdmins: { select: adminSelect },
+          subcategories: {
+            orderBy: { name: 'asc' },
+            include: { subCategoryAdmins: { select: adminSelect } },
+          },
+        },
+      });
+      return categories.map((category) => ({
+        id: category.id,
+        name: category.name,
+        admins: uniqueAdmins(category.categoryAdmins),
+        subcategories: category.subcategories.map((sub) => ({
+          id: sub.id,
+          name: sub.name,
+          admins: uniqueAdmins(sub.subCategoryAdmins),
+        })),
+      }));
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.warn(`School overview categories (simple) failed: ${msg}`);
+    }
+
+    const categories = await this.prisma.category.findMany({
+      where: { schoolId },
+      orderBy: { name: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        subcategories: { orderBy: { name: 'asc' }, select: { id: true, name: true } },
+      },
+    });
+    return categories.map((category) => ({
+      id: category.id,
+      name: category.name,
+      admins: [],
+      subcategories: category.subcategories.map((sub) => ({
+        id: sub.id,
+        name: sub.name,
+        admins: [],
+      })),
+    }));
+  }
 
   private assertSchoolScope(actor: MasterAdminJwtPayload | undefined, schoolId: string) {
     if (actor?.role === 'school_master_admin' && actor.schoolId !== schoolId) {
@@ -62,34 +228,18 @@ export class MasterAdminSchoolsService {
 
   async getOverview(schoolId: string, actor?: MasterAdminJwtPayload) {
     this.assertSchoolScope(actor, schoolId);
-    const school = await this.prisma.school.findUnique({
-      where: { id: schoolId },
-      select: {
-        id: true,
-        refNum: true,
-        name: true,
-        image: true,
-        country: true,
-        state: true,
-        city: true,
-        domain: true,
-        tenure: true,
-        isActive: true,
-        filtersVisibility: true,
-        createdAt: true,
-        updatedAt: true,
-      },
-    });
+    const school = await this.loadSchoolForOverview(schoolId);
 
     if (!school) {
       throw new NotFoundException('School not found');
     }
 
+    const categoryTree = await this.loadCategoryTreeForOverview(schoolId);
+
     const [
       schoolAdmins,
       schoolFeatures,
       adsAdmins,
-      categories,
       postCount,
       clubCount,
       clubs,
@@ -101,60 +251,80 @@ export class MasterAdminSchoolsService {
       blogCount,
       upcomingCount,
     ] = await Promise.all([
-      this.prisma.schoolAdmin.findMany({
-        where: { schoolId },
-        select: adminSelect,
-        orderBy: { createdAt: 'asc' },
-      }),
-      this.prisma.schoolFeature.findMany({
-        where: { schoolId, isEnabled: true },
-        include: { feature: { select: { code: true, name: true } } },
-      }),
-      this.prisma.adsAdmin.findMany({
-        where: { schoolId },
-        select: adminSelect,
-        orderBy: { createdAt: 'asc' },
-      }),
-      this.prisma.category.findMany({
-        where: { schoolId },
-        orderBy: { name: 'asc' },
-        include: {
-          categoryAdmins: { select: adminSelect },
-          categoryAdminCategories: {
-            include: { categoryAdmin: { select: adminSelect } },
-          },
-          subcategories: {
-            orderBy: { name: 'asc' },
-            include: {
-              subCategoryAdmins: { select: adminSelect },
-              subCategoryAdminSubCategories: {
-                include: { subCategoryAdmin: { select: adminSelect } },
-              },
-            },
-          },
+      this.overviewTry(
+        'schoolAdmins',
+        () =>
+          this.prisma.schoolAdmin.findMany({
+            where: { schoolId },
+            select: adminSelect,
+            orderBy: { createdAt: 'asc' },
+          }),
+        [],
+      ),
+      this.overviewTry(
+        'schoolFeatures',
+        () =>
+          this.prisma.schoolFeature.findMany({
+            where: { schoolId, isEnabled: true },
+            include: { feature: { select: { code: true, name: true } } },
+          }),
+        [],
+      ),
+      this.overviewTry(
+        'adsAdmins',
+        () =>
+          this.prisma.adsAdmin.findMany({
+            where: { schoolId },
+            select: adminSelect,
+            orderBy: { createdAt: 'asc' },
+          }),
+        [],
+      ),
+      this.overviewTry('postCount', () => this.prisma.event.count({ where: { schoolId } }), 0),
+      this.overviewTry('clubCount', () => this.prisma.clubGroupChat.count({ where: { schoolId } }), 0),
+      this.overviewTry(
+        'clubs',
+        async () => {
+          try {
+            return await this.prisma.clubGroupChat.findMany({
+              where: { schoolId },
+              orderBy: { pageName: 'asc' },
+              select: { id: true, pageName: true, icon: true, isEnabled: true, messageMode: true },
+            });
+          } catch {
+            return await this.prisma.clubGroupChat.findMany({
+              where: { schoolId },
+              orderBy: { pageName: 'asc' },
+              select: { id: true, pageName: true, icon: true, isEnabled: true },
+            });
+          }
         },
-      }),
-      this.prisma.event.count({ where: { schoolId } }),
-      this.prisma.clubGroupChat.count({ where: { schoolId } }),
-      this.prisma.clubGroupChat.findMany({
-        where: { schoolId },
-        orderBy: { pageName: 'asc' },
-        select: { id: true, pageName: true, icon: true, isEnabled: true, messageMode: true },
-      }),
-      this.prisma.schoolSocialAccount.findMany({
-        where: { schoolId },
-        orderBy: { platformName: 'asc' },
-        select: { id: true, platformName: true, pageName: true, link: true, icon: true },
-      }),
-      this.prisma.schoolDirectMessagingSetting.findUnique({
-        where: { schoolId },
-        select: { isEnabled: true },
-      }),
-      this.prisma.user.count({ where: { schoolId } }),
-      this.prisma.bannerAd.count({ where: { schoolId } }),
-      this.prisma.sponsoredAd.count({ where: { schoolId } }),
-      this.prisma.blogPost.count({ where: { schoolId } }),
-      this.prisma.upcomingPost.count({ where: { schoolId } }),
+        [],
+      ),
+      this.overviewTry(
+        'socialAccounts',
+        () =>
+          this.prisma.schoolSocialAccount.findMany({
+            where: { schoolId },
+            orderBy: { platformName: 'asc' },
+            select: { id: true, platformName: true, pageName: true, link: true, icon: true },
+          }),
+        [],
+      ),
+      this.overviewTry(
+        'directMessaging',
+        () =>
+          this.prisma.schoolDirectMessagingSetting.findUnique({
+            where: { schoolId },
+            select: { isEnabled: true },
+          }),
+        null,
+      ),
+      this.overviewTry('userCount', () => this.prisma.user.count({ where: { schoolId } }), 0),
+      this.overviewTry('bannerAdCount', () => this.prisma.bannerAd.count({ where: { schoolId } }), 0),
+      this.overviewTry('sponsoredAdCount', () => this.prisma.sponsoredAd.count({ where: { schoolId } }), 0),
+      this.overviewTry('blogCount', () => this.prisma.blogPost.count({ where: { schoolId } }), 0),
+      this.overviewTry('upcomingCount', () => this.prisma.upcomingPost.count({ where: { schoolId } }), 0),
     ]);
 
     const enabledFeatures = schoolFeatures.map((sf) => ({
@@ -162,33 +332,21 @@ export class MasterAdminSchoolsService {
       name: sf.feature.name,
     }));
 
-    const categoryTree = categories.map((category) => ({
-      id: category.id,
-      name: category.name,
-      admins: uniqueAdmins([
-        ...category.categoryAdmins,
-        ...category.categoryAdminCategories.map((link) => link.categoryAdmin),
-      ]),
-      subcategories: category.subcategories.map((sub) => ({
-        id: sub.id,
-        name: sub.name,
-        admins: uniqueAdmins([
-          ...sub.subCategoryAdmins,
-          ...sub.subCategoryAdminSubCategories.map((link) => link.subCategoryAdmin),
-        ]),
-      })),
-    }));
-
     const subcategoryCount = categoryTree.reduce((n, c) => n + c.subcategories.length, 0);
 
-    const postCountRows = await this.prisma.event.groupBy({
-      by: ['subCategoryId'],
-      where: {
-        schoolId,
-        status: { in: [...MASTER_ADMIN_POST_STATUSES] },
-      },
-      _count: { id: true },
-    });
+    const postCountRows = await this.overviewTry(
+      'postCountBySubcategory',
+      () =>
+        this.prisma.event.groupBy({
+          by: ['subCategoryId'],
+          where: {
+            schoolId,
+            status: { in: [...MASTER_ADMIN_POST_STATUSES] },
+          },
+          _count: { id: true },
+        }),
+      [],
+    );
     const postCountBySub = new Map(postCountRows.map((r) => [r.subCategoryId, r._count.id]));
 
     const categoriesWithCounts = categoryTree.map((category) => ({
