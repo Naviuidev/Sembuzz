@@ -8,5 +8,6 @@ import { MasterAdminSchoolsService } from './schools.service';
   imports: [PrismaModule, MasterAdminAuthModule],
   controllers: [MasterAdminSchoolsController],
   providers: [MasterAdminSchoolsService],
+  exports: [MasterAdminSchoolsService],
 })
 export class MasterAdminSchoolsModule {}

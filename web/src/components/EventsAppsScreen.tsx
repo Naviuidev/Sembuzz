@@ -1,4 +1,5 @@
 import { useMemo, type CSSProperties, type ReactNode } from 'react';
+import '../styles/events-apps.css';
 import type { SchoolSocialAccountPublic } from '../services/user-school-social.service';
 import { imageSrc, isImageIconValue } from '../utils/image';
 

@@ -13,6 +13,7 @@ import {
   serializeActionButtons,
 } from '../../events/event-post-fields.util';
 import { PushNotificationService } from '../../push/push-notification.service';
+import { invalidateSchoolOverviewCache } from '../schools/school-overview-cache.registry';
 
 const postListSelect = {
   id: true,
@@ -50,6 +51,7 @@ export class MasterAdminPostsService {
         status: { in: [...MASTER_ADMIN_POST_STATUSES] },
       },
       orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
+      take: 500,
       select: postListSelect,
     });
   }
@@ -132,6 +134,7 @@ export class MasterAdminPostsService {
           .catch(() => undefined);
       }
 
+      invalidateSchoolOverviewCache(dto.schoolId);
       return created;
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2003') {
@@ -205,7 +208,7 @@ export class MasterAdminPostsService {
     const actionButtons =
       dto.actionButtons !== undefined ? serializeActionButtons(dto.actionButtons) : undefined;
 
-    return this.prisma.event.update({
+    const updated = await this.prisma.event.update({
       where: { id: postId },
       data: {
         ...(dto.title !== undefined ? { title: dto.title.trim() } : {}),
@@ -221,6 +224,8 @@ export class MasterAdminPostsService {
       },
       select: postListSelect,
     });
+    invalidateSchoolOverviewCache(dto.schoolId);
+    return updated;
   }
 
   async delete(postId: string, schoolId: string) {
@@ -231,6 +236,7 @@ export class MasterAdminPostsService {
       throw new NotFoundException('Post not found');
     }
     await this.prisma.event.delete({ where: { id: postId } });
+    invalidateSchoolOverviewCache(schoolId);
     return { deleted: true };
   }
 
@@ -271,6 +277,7 @@ export class MasterAdminPostsService {
       })
       .catch(() => undefined);
 
+    invalidateSchoolOverviewCache(dto.schoolId);
     return updated;
   }
 }

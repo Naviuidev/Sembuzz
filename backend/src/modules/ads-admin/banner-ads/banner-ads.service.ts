@@ -1,4 +1,5 @@
 import { Injectable, ForbiddenException } from '@nestjs/common';
+import { invalidateSchoolScopedServerCaches } from '../../master-admin/schools/school-overview-cache.registry';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CreateBannerAdDto } from './dto/create-banner-ad.dto';
 import { UpdateBannerAdDto } from './dto/update-banner-ad.dto';
@@ -30,7 +31,7 @@ export class AdsAdminBannerAdsService {
       throw new ForbiddenException('End date/time must be after start date/time');
     }
 
-    return this.client.bannerAd.create({
+    const row = await this.client.bannerAd.create({
       data: {
         adsAdminId,
         schoolId,
@@ -41,6 +42,8 @@ export class AdsAdminBannerAdsService {
         endAt,
       },
     });
+    invalidateSchoolScopedServerCaches(schoolId);
+    return row;
   }
 
   async listByAdsAdmin(adsAdminId: string) {
@@ -110,7 +113,7 @@ export class AdsAdminBannerAdsService {
     if (endAt <= startAt) {
       throw new ForbiddenException('End date/time must be after start date/time');
     }
-    return this.client.bannerAd.update({
+    const updated = await this.client.bannerAd.update({
       where: { id: bannerAdId },
       data: {
         startAt,
@@ -118,6 +121,8 @@ export class AdsAdminBannerAdsService {
         ...(dto.externalLink !== undefined ? { externalLink: dto.externalLink?.trim() || null } : {}),
       },
     });
+    invalidateSchoolScopedServerCaches(ad.schoolId);
+    return updated;
   }
 
   async endNow(adsAdminId: string, bannerAdId: string) {
@@ -126,10 +131,12 @@ export class AdsAdminBannerAdsService {
     });
     if (!ad) throw new ForbiddenException('Banner ad not found');
     const now = new Date();
-    return this.client.bannerAd.update({
+    const ended = await this.client.bannerAd.update({
       where: { id: bannerAdId },
       data: { endAt: now },
     });
+    invalidateSchoolScopedServerCaches(ad.schoolId);
+    return ended;
   }
 
   async remove(adsAdminId: string, bannerAdId: string) {
@@ -142,6 +149,7 @@ export class AdsAdminBannerAdsService {
       throw new ForbiddenException('Cannot delete an active ad. Set the ad to inactive first, then you can delete it.');
     }
     await this.client.bannerAd.delete({ where: { id: bannerAdId } });
+    invalidateSchoolScopedServerCaches(ad.schoolId);
     return { deleted: true };
   }
 }

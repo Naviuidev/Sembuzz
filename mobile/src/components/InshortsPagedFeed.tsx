@@ -18,8 +18,9 @@ import {
 } from 'react-native';
 import { assignBannersToEventSlides, type PublicFeedItem } from '../utils/publicFeed';
 import type { ApprovedEventPublic, SponsoredAdPublic, BannerAdPublic } from '../services/events';
-import { canPrefetchImage, imageSrc } from '../utils/image';
+import { canPrefetchImage, imageSrc, imageSrcWithVariant } from '../utils/image';
 import { SchoolLogo } from './SchoolLogo';
+import { CachedImage } from './CachedImage';
 import {
   recordBannerAdView,
   recordBannerAdClick,
@@ -253,7 +254,12 @@ function InshortsEventPage({
       <View style={styles.card}>
         <View style={styles.heroWrap}>
           {firstImage ? (
-            <Image source={{ uri: imageSrc(firstImage) }} style={[styles.heroImage, { height: imgH }]} resizeMode="cover" />
+            <CachedImage
+              uri={imageSrcWithVariant(firstImage, 'feed')}
+              fallbackUri={imageSrc(firstImage)}
+              style={[styles.heroImage, { height: imgH }]}
+              resizeMode="cover"
+            />
           ) : schoolHeroImg ? (
             <Image
               source={{ uri: imageSrc(schoolHeroImg) }}
@@ -567,7 +573,12 @@ function InshortsSponsoredPage({ ad, pageHeight, alignTop }: { ad: SponsoredAdPu
         </View>
         {firstImage ? (
           <TouchableOpacity activeOpacity={0.9} onPress={onPress}>
-            <Image source={{ uri: imageSrc(firstImage) }} style={[styles.heroImage, { height: imgH }]} resizeMode="cover" />
+            <CachedImage
+              uri={imageSrcWithVariant(firstImage, 'feed')}
+              fallbackUri={imageSrc(firstImage)}
+              style={[styles.heroImage, { height: imgH }]}
+              resizeMode="cover"
+            />
           </TouchableOpacity>
         ) : (
           <View style={[styles.heroPlaceholder, { height: imgH }]}>

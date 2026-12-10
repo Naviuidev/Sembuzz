@@ -14,6 +14,12 @@ export class AppController {
     return this.appService.getHello();
   }
 
+  /** Lightweight probe for PM2 / uptime monitors (no DB). */
+  @Get('health')
+  health(): { ok: true; ts: string } {
+    return { ok: true, ts: new Date().toISOString() };
+  }
+
   /** Public blog list (also under /events/blogs). Registered here so GET always resolves even if /events/* routing differs on host. */
   @Get('public/blogs')
   listPublicBlogs(
@@ -22,6 +28,9 @@ export class AppController {
     @Query('from') fromStr?: string,
     @Query('to') toStr?: string,
     @Query('subCategoryIds') subCategoryIds?: string,
+    @Query('limit') limit?: string,
+    @Query('cursorUpdatedAt') cursorUpdatedAt?: string,
+    @Query('cursorId') cursorId?: string,
   ) {
     return this.publishedBlogs.listPublishedBlogs(
       schoolId,
@@ -29,6 +38,7 @@ export class AppController {
       fromStr,
       toStr,
       subCategoryIds,
+      { limit, cursorUpdatedAt, cursorId },
     );
   }
 

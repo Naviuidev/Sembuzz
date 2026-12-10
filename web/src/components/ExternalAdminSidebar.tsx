@@ -1,6 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
 import { ADMIN_PORTAL_ACCENTS } from '../constants/adminPortalTheme';
-import { externalAdminPipelineService } from '../services/external-admin-pipeline.service';
+import { useExternalAdminPipelineSummary } from '../hooks/useExternalAdminPipelineSummary';
 import { AdminSidebarNav, type AdminSidebarItem } from './AdminSidebarNav';
 
 const primaryItems: AdminSidebarItem[] = [
@@ -10,11 +9,7 @@ const primaryItems: AdminSidebarItem[] = [
 ];
 
 export const ExternalAdminSidebar = () => {
-  const { data: pipelineSummary } = useQuery({
-    queryKey: ['external-admin', 'pipeline', 'summary'],
-    queryFn: externalAdminPipelineService.summary,
-    refetchInterval: 60_000,
-  });
+  const { data: pipelineSummary } = useExternalAdminPipelineSummary();
 
   const privacyLabel =
     pipelineSummary && pipelineSummary.schoolReplies > 0

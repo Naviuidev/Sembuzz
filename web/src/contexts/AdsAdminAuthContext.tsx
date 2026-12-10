@@ -1,5 +1,8 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import type { ReactNode } from 'react';
+import { clearPortalQueryCaches } from '../config/cacheInvalidation';
+import { portalQueryPrefixes } from '../config/adminQueryKeys';
+import { queryClient } from '../config/queryClient';
 import { adsAdminAuthService } from '../services/ads-admin-auth.service';
 import type { AdsAdminUser } from '../services/ads-admin-auth.service';
 
@@ -27,6 +30,7 @@ export const AdsAdminAuthProvider = ({ children }: { children: ReactNode }) => {
   const [loading, setLoading] = useState(true);
 
   const logout = useCallback(() => {
+    clearPortalQueryCaches(queryClient, portalQueryPrefixes.adsAdmin);
     localStorage.removeItem('ads-admin-token');
     setToken(null);
     setUser(null);

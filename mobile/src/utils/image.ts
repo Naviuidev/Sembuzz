@@ -13,6 +13,44 @@ function stripQuotes(raw: string): string {
  * Same as web: /uploads/* always resolved against API base (fixes banner URLs stored with wrong host).
  * Other https URLs unchanged.
  */
+const UPLOAD_RASTER_PATH = /^(\/uploads\/.+?)\.(jpe?g|png|webp)(\?.*)?$/i;
+const UPLOAD_VARIANT_SUFFIX = {
+  thumb: '.thumb.webp',
+  feed: '.feed.webp',
+  detail: '.detail.webp',
+} as const;
+
+export type ImageUploadVariant = keyof typeof UPLOAD_VARIANT_SUFFIX;
+
+function variantPathForUpload(pathname: string, variant: ImageUploadVariant): string | null {
+  const pathOnly = pathname.split('?')[0] ?? pathname;
+  const m = pathOnly.match(UPLOAD_RASTER_PATH);
+  if (!m) return null;
+  const query = m[3] ?? '';
+  return `${m[1]}${UPLOAD_VARIANT_SUFFIX[variant]}${query}`;
+}
+
+export function imageSrcWithVariant(
+  url: string | null | undefined,
+  variant: ImageUploadVariant,
+): string {
+  const original = imageSrc(url);
+  if (!original) return '';
+
+  try {
+    if (original.startsWith('http://') || original.startsWith('https://')) {
+      const parsed = new URL(original);
+      const mapped = variantPathForUpload(parsed.pathname, variant);
+      if (!mapped) return original;
+      return `${parsed.origin}${mapped}${parsed.search}`;
+    }
+    const mapped = variantPathForUpload(original, variant);
+    return mapped ?? original;
+  } catch {
+    return original;
+  }
+}
+
 export function imageSrc(url: string | null | undefined): string {
   const u = stripQuotes(typeof url === 'string' ? url : '');
   if (!u) return '';

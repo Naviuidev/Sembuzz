@@ -20,6 +20,29 @@ import {
   parsePublicFeedDateFilterMode,
 } from './modules/events/event-feed-date-filter.util';
 
+/** Fields returned by GET /events/approved and /events/scheduled (avoids implicit full-model loads). */
+const PUBLIC_APPROVED_EVENT_SELECT = {
+  id: true,
+  schoolId: true,
+  title: true,
+  description: true,
+  externalLink: true,
+  eventDate: true,
+  eventStartTime: true,
+  eventEndTime: true,
+  eventLocation: true,
+  actionButtons: true,
+  commentsEnabled: true,
+  imageUrls: true,
+  status: true,
+  publishedAt: true,
+  publishAt: true,
+  createdAt: true,
+  updatedAt: true,
+  school: { select: { name: true, image: true } },
+  subCategory: { select: { id: true, name: true } },
+} as const;
+
 @Controller('events')
 export class EventsPublicController {
   constructor(
@@ -61,7 +84,9 @@ export class EventsPublicController {
     if (!sid) return [];
     return this.prisma.category.findMany({
       where: { schoolId: sid },
-      include: {
+      select: {
+        id: true,
+        name: true,
         subcategories: { select: { id: true, name: true } },
       },
       orderBy: { name: 'asc' },
@@ -76,6 +101,9 @@ export class EventsPublicController {
     @Query('date') dateStr?: string,
     @Query('tzOffset') tzOffsetStr?: string,
     @Query('dateMode') dateModeStr?: string,
+    @Query('limit') limitStr?: string,
+    @Query('cursorUpdatedAt') cursorUpdatedAt?: string,
+    @Query('cursorId') cursorId?: string,
   ) {
     const subCategoryIds =
       subCategoryIdsStr && subCategoryIdsStr.trim()
@@ -86,7 +114,7 @@ export class EventsPublicController {
     const tzOffset = parseFeedDateTzOffsetMinutes(tzOffsetStr);
     const dateMode = parsePublicFeedDateFilterMode(dateModeStr);
     const feedDateWhere = buildPublicFeedDateWhere(date, tzOffset, dateMode);
-    const where = {
+    const baseWhere = {
       status: { in: [...EVENT_PUBLIC_STATUSES] },
       ...(sid ? { schoolId: sid } : {}),
       ...(subCategoryIds?.length
@@ -95,25 +123,51 @@ export class EventsPublicController {
       ...(feedDateWhere ?? {}),
     };
 
+    const DEFAULT_LIMIT = 100;
+    const MAX_LIMIT = 500;
+    let take = DEFAULT_LIMIT;
+    if (limitStr != null && String(limitStr).trim() !== '') {
+      const parsed = Number.parseInt(String(limitStr), 10);
+      if (Number.isFinite(parsed) && parsed > 0) {
+        take = Math.min(parsed, MAX_LIMIT);
+      }
+    }
+
+    const cursorAt =
+      typeof cursorUpdatedAt === 'string' && cursorUpdatedAt.trim()
+        ? new Date(cursorUpdatedAt.trim())
+        : null;
+    const cursorIdTrimmed =
+      typeof cursorId === 'string' && cursorId.trim() ? cursorId.trim() : null;
+    const cursorValid =
+      cursorAt != null && !Number.isNaN(cursorAt.getTime()) && Boolean(cursorIdTrimmed);
+
+    const where = cursorValid
+      ? {
+          AND: [
+            baseWhere,
+            {
+              OR: [
+                { updatedAt: { lt: cursorAt! } },
+                { updatedAt: cursorAt!, id: { lt: cursorIdTrimmed! } },
+              ],
+            },
+          ],
+        }
+      : baseWhere;
+
     try {
-      // Debug: log counts so we can see if approved events exist in DB
-      const [totalEvents, approvedCount, list] = await Promise.all([
-        this.prisma.event.count(),
-        this.prisma.event.count({ where: { status: { in: [...EVENT_PUBLIC_STATUSES] } } }),
-        this.prisma.event.findMany({
-          where,
-          include: {
-            school: { select: { name: true, image: true } },
-            subCategory: { select: { id: true, name: true } },
-          },
-          orderBy: { updatedAt: 'desc' },
-          take: 500,
-        }),
-      ]);
-      console.log(
-        `[Events] GET /events/approved${sid ? ` schoolId=${sid}` : ' (all schools)'}: ` +
-          `returning ${list.length}, DB has ${approvedCount} approved / ${totalEvents} total events`,
-      );
+      const list = await this.prisma.event.findMany({
+        where,
+        select: PUBLIC_APPROVED_EVENT_SELECT,
+        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+        take,
+      });
+      if (process.env.LOG_EVENTS_APPROVED === '1') {
+        console.log(
+          `[Events] GET /events/approved${sid ? ` schoolId=${sid}` : ''}: returning ${list.length} (limit ${take})`,
+        );
+      }
       return list;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -138,10 +192,7 @@ export class EventsPublicController {
           schoolId: sid,
           publishAt: { not: null },
         },
-        include: {
-          school: { select: { name: true, image: true } },
-          subCategory: { select: { id: true, name: true } },
-        },
+        select: PUBLIC_APPROVED_EVENT_SELECT,
         orderBy: { publishAt: 'asc' },
         take: 500,
       });
@@ -368,6 +419,9 @@ export class EventsPublicController {
     @Query('from') fromStr?: string,
     @Query('to') toStr?: string,
     @Query('subCategoryIds') subCategoryIds?: string,
+    @Query('limit') limit?: string,
+    @Query('cursorUpdatedAt') cursorUpdatedAt?: string,
+    @Query('cursorId') cursorId?: string,
   ) {
     return this.publishedBlogs.listPublishedBlogs(
       schoolId,
@@ -375,6 +429,7 @@ export class EventsPublicController {
       fromStr,
       toStr,
       subCategoryIds,
+      { limit, cursorUpdatedAt, cursorId },
     );
   }
 
@@ -385,6 +440,9 @@ export class EventsPublicController {
     @Query('from') fromStr?: string,
     @Query('to') toStr?: string,
     @Query('subCategoryIds') subCategoryIds?: string,
+    @Query('limit') limit?: string,
+    @Query('cursorUpdatedAt') cursorUpdatedAt?: string,
+    @Query('cursorId') cursorId?: string,
   ) {
     return this.publishedBlogs.listPublishedBlogs(
       schoolId,
@@ -392,6 +450,7 @@ export class EventsPublicController {
       fromStr,
       toStr,
       subCategoryIds,
+      { limit, cursorUpdatedAt, cursorId },
     );
   }
 

@@ -1,4 +1,14 @@
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
+import { CommonAuthModule } from './common/auth/common-auth.module';
+import { BootstrapModule } from './common/bootstrap/bootstrap.module';
+import { MediaModule } from './common/media/media.module';
+import { DeferredWorkModule } from './common/deferred-work/deferred-work.module';
+import { HttpExceptionLoggingFilter } from './common/filters/http-exception-logging.filter';
+import { CorrelationIdMiddleware } from './common/middleware/correlation-id.middleware';
+import { RequestPerformanceMiddleware } from './common/middleware/request-performance.middleware';
+import { HttpPerformanceInterceptor } from './common/interceptors/http-performance.interceptor';
+import { HttpPerformanceMetricsService } from './common/performance/http-performance-metrics';
 import { ConfigModule } from '@nestjs/config';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -26,6 +36,10 @@ import { MasterAdminModule } from './modules/master-admin/master-admin.module';
     ConfigModule.forRoot({
       isGlobal: true,
     }),
+    CommonAuthModule,
+    BootstrapModule,
+    MediaModule,
+    DeferredWorkModule,
     PrismaModule,
     PlatformUserModule,
     MeetingsModule,
@@ -43,6 +57,16 @@ import { MasterAdminModule } from './modules/master-admin/master-admin.module';
     MasterAdminModule,
   ],
   controllers: [AppController, GoogleAuthController, EventsPublicController],
-  providers: [AppService, PublishedBlogsService],
+  providers: [
+    AppService,
+    PublishedBlogsService,
+    HttpPerformanceMetricsService,
+    { provide: APP_INTERCEPTOR, useClass: HttpPerformanceInterceptor },
+    { provide: APP_FILTER, useClass: HttpExceptionLoggingFilter },
+  ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(CorrelationIdMiddleware, RequestPerformanceMiddleware).forRoutes('*');
+  }
+}

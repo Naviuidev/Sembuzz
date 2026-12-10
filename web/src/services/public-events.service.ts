@@ -1,4 +1,14 @@
 import { api } from '../config/api';
+import {
+  PUBLIC_EVENTS_BULK_LIMIT,
+  PUBLIC_EVENTS_FEED_PAGE_SIZE,
+  type PublicApprovedEventsCursor,
+} from '../constants/publicFeed';
+
+export type GetApprovedEventsOptions = {
+  limit?: number;
+  cursor?: PublicApprovedEventsCursor;
+};
 
 export interface ApprovedEventPublic {
   id: string;
@@ -96,6 +106,7 @@ export const publicEventsService = {
     date?: string | null,
     tzOffsetMinutes?: number,
     dateMode?: 'event' | 'posted' | 'combined' | null,
+    options?: GetApprovedEventsOptions,
   ): Promise<ApprovedEventPublic[]> => {
     const params: Record<string, string> = {};
     if (schoolId != null && String(schoolId).trim()) params.schoolId = String(schoolId).trim();
@@ -108,6 +119,12 @@ export const publicEventsService = {
       if (dateMode === 'event' || dateMode === 'posted') {
         params.dateMode = dateMode;
       }
+    }
+    const limit = options?.limit ?? PUBLIC_EVENTS_FEED_PAGE_SIZE;
+    params.limit = String(Math.min(Math.max(limit, 1), PUBLIC_EVENTS_BULK_LIMIT));
+    if (options?.cursor?.updatedAt && options.cursor.id) {
+      params.cursorUpdatedAt = options.cursor.updatedAt;
+      params.cursorId = options.cursor.id;
     }
     const response = await api.get<ApprovedEventPublic[] | { data?: ApprovedEventPublic[] }>('/events/approved', {
       params,

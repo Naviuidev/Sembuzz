@@ -1,17 +1,11 @@
-import { useMemo, type CSSProperties } from 'react';
+import type { CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { queryStaleTimes } from '../config/queryStaleTimes';
 import { AdsAdminLayout } from '../components/AdsAdminLayout';
 import { useAdsAdminAuth } from '../contexts/AdsAdminAuthContext';
 import { ADMIN_PORTAL_ACCENTS } from '../constants/adminPortalTheme';
-import { adsAdminBannerAdsService } from '../services/ads-admin-banner-ads.service';
-import { adsAdminSponsoredAdsService } from '../services/ads-admin-sponsored-ads.service';
-
-function isAdActive(startAt: string, endAt: string, now = new Date()) {
-  const start = new Date(startAt);
-  const end = new Date(endAt);
-  return now >= start && now <= end;
-}
+import { adsAdminDashboardService } from '../services/ads-admin-dashboard.service';
 
 const QUICK_LINKS = [
   {
@@ -32,31 +26,18 @@ export const AdsAdminDashboard = () => {
   const { user } = useAdsAdminAuth();
   const panelStyle = { '--admin-accent': ADMIN_PORTAL_ACCENTS.ads } as CSSProperties;
 
-  const { data: bannerAds = [], isLoading: bannersLoading } = useQuery({
-    queryKey: ['ads-admin', 'banner-ads', 'list'],
-    queryFn: () => adsAdminBannerAdsService.list(),
+  const { data: summary, isLoading: summaryLoading } = useQuery({
+    queryKey: ['ads-admin', 'dashboard', 'summary'],
+    queryFn: adsAdminDashboardService.getSummary,
+    staleTime: queryStaleTimes.adminDashboard,
   });
 
-  const { data: sponsoredAds = [], isLoading: sponsoredLoading } = useQuery({
-    queryKey: ['ads-admin', 'sponsored-ads', 'list'],
-    queryFn: () => adsAdminSponsoredAdsService.list(),
-  });
-
-  const { activeBanners, activeSponsored } = useMemo(() => {
-    const now = new Date();
-    return {
-      activeBanners: bannerAds.filter((a: { startAt: string; endAt: string }) =>
-        isAdActive(a.startAt, a.endAt, now),
-      ).length,
-      activeSponsored: sponsoredAds.filter((a: { startAt: string; endAt: string }) =>
-        isAdActive(a.startAt, a.endAt, now),
-      ).length,
-    };
-  }, [bannerAds, sponsoredAds]);
-
-  const totalAds = bannerAds.length + sponsoredAds.length;
-  const activeTotal = activeBanners + activeSponsored;
-  const listsLoading = bannersLoading || sponsoredLoading;
+  const totalAds = summary?.total;
+  const activeTotal = summary?.activeTotal;
+  const bannerTotal = summary?.bannerTotal;
+  const sponsoredTotal = summary?.sponsoredTotal;
+  const activeBanners = summary?.bannerActive ?? 0;
+  const activeSponsored = summary?.sponsoredActive ?? 0;
 
   return (
     <AdsAdminLayout>
@@ -75,7 +56,7 @@ export const AdsAdminDashboard = () => {
               <span className="admin-analytics-stat__label">Total ads</span>
               <i className="bi bi-collection admin-analytics-stat__icon" aria-hidden />
             </div>
-            <p className="admin-analytics-stat__value">{listsLoading ? '…' : totalAds}</p>
+            <p className="admin-analytics-stat__value">{summaryLoading ? '…' : totalAds}</p>
             <p className="admin-analytics-stat__hint">Banner + sponsored</p>
           </div>
           <div className="admin-analytics-stat admin-analytics-stat--likes">
@@ -83,7 +64,7 @@ export const AdsAdminDashboard = () => {
               <span className="admin-analytics-stat__label">Active now</span>
               <i className="bi bi-broadcast admin-analytics-stat__icon" aria-hidden />
             </div>
-            <p className="admin-analytics-stat__value">{listsLoading ? '…' : activeTotal}</p>
+            <p className="admin-analytics-stat__value">{summaryLoading ? '…' : activeTotal}</p>
             <p className="admin-analytics-stat__hint">Showing in the feed</p>
           </div>
           <div className="admin-analytics-stat admin-analytics-stat--comments">
@@ -91,7 +72,7 @@ export const AdsAdminDashboard = () => {
               <span className="admin-analytics-stat__label">Banner ads</span>
               <i className="bi bi-image admin-analytics-stat__icon" aria-hidden />
             </div>
-            <p className="admin-analytics-stat__value">{listsLoading ? '…' : bannerAds.length}</p>
+            <p className="admin-analytics-stat__value">{summaryLoading ? '…' : bannerTotal}</p>
             {activeBanners > 0 ? (
               <p className="admin-analytics-stat__hint">{activeBanners} active</p>
             ) : null}
@@ -101,7 +82,7 @@ export const AdsAdminDashboard = () => {
               <span className="admin-analytics-stat__label">Sponsored ads</span>
               <i className="bi bi-badge-ad admin-analytics-stat__icon" aria-hidden />
             </div>
-            <p className="admin-analytics-stat__value">{listsLoading ? '…' : sponsoredAds.length}</p>
+            <p className="admin-analytics-stat__value">{summaryLoading ? '…' : sponsoredTotal}</p>
             {activeSponsored > 0 ? (
               <p className="admin-analytics-stat__hint">{activeSponsored} active</p>
             ) : null}

@@ -134,7 +134,14 @@ export default function SearchScreen() {
   const fetchEvents = useCallback(async () => {
     try {
       const effectiveSchoolId = selectedCategoryId ? user?.schoolId ?? undefined : selectedSchoolId ?? undefined;
-      const list = await getApprovedEvents(effectiveSchoolId, selectedSubCategoryIds.length ? selectedSubCategoryIds : undefined);
+      const list = await getApprovedEvents(
+        effectiveSchoolId,
+        selectedSubCategoryIds.length ? selectedSubCategoryIds : undefined,
+        undefined,
+        undefined,
+        undefined,
+        { limit: 500 },
+      );
       setEvents(list);
       setError(null);
     } catch {

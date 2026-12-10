@@ -2,6 +2,7 @@ import { Injectable, BadRequestException, NotFoundException } from '@nestjs/comm
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { EmailService } from '../../super-admin/schools/email.service';
+import { invalidateSchoolOverviewCache } from '../../master-admin/schools/school-overview-cache.registry';
 
 @Injectable()
 export class PendingUsersService {
@@ -65,6 +66,7 @@ export class PendingUsersService {
       where: { id: userId },
       data: { status: 'active' },
     });
+    invalidateSchoolOverviewCache(schoolId);
     return { success: true };
   }
 
@@ -95,6 +97,7 @@ export class PendingUsersService {
     await this.prisma.user.delete({
       where: { id: userId },
     });
+    invalidateSchoolOverviewCache(schoolId);
     return { success: true };
   }
 

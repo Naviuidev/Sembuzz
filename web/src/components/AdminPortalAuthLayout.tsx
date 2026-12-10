@@ -1,4 +1,6 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useEffect, type CSSProperties, type ReactNode } from 'react';
+import { ensureBootstrapJs } from '../bootstrapClient';
+import '../styles/admin-login.css';
 import {
   ADMIN_PORTAL_ACCENTS,
   ADMIN_PORTAL_LABELS,
@@ -23,6 +25,10 @@ export function AdminPortalAuthLayout({
   children,
   footer,
 }: AdminPortalAuthLayoutProps) {
+  useEffect(() => {
+    ensureBootstrapJs();
+  }, []);
+
   const meta = ADMIN_LOGIN_HERO_CONFIG[variant];
   const accent = ADMIN_PORTAL_ACCENTS[variant as AdminPortalKey];
   const badge = ADMIN_PORTAL_LABELS[variant as AdminPortalKey];

@@ -98,9 +98,9 @@ export default function NotificationsScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      setLoading(true);
+      setLoading((prev) => (items.length === 0 ? true : prev));
       void load();
-    }, [load]),
+    }, [load, items.length]),
   );
 
   const onRefresh = () => {
@@ -136,7 +136,7 @@ export default function NotificationsScreen() {
       item={item}
       onPress={() => {
         if (!item.readAt) markOneRead(item.id);
-        navigation.navigate('MainTabs', { screen: 'Events' });
+        navigation.navigate('MainTabs', { screen: 'Events', params: {} });
       }}
     />
   );

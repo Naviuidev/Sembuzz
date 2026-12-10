@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, Linking, StyleSheet, Image, ScrollView } from 'react-native';
+import { View, Text, TouchableOpacity, Linking, StyleSheet, ScrollView } from 'react-native';
+import { CachedImage } from './CachedImage';
 import { Ionicons } from '@expo/vector-icons';
 import {
   eventPostHasActionButtons,
@@ -108,7 +109,7 @@ export function EventPostDetailBody({
   const descExpanded = descExpandedProp ?? descExpandedLocal;
   const expandDesc = onDescExpand ?? (() => setDescExpandedLocal(true));
   const schoolName = event.school?.name ?? '';
-  const images = parseImageUrls(event.imageUrls);
+  const images = parseImageUrls(event.imageUrls ?? null);
   const hero = images[0] ? imageSrc(images[0]) : '';
   const dateLabel = formatEventOccurrenceDate(event.eventDate ?? null);
   const timeLabel = formatEventTimeRange(event.eventStartTime, event.eventEndTime);
@@ -137,7 +138,7 @@ export function EventPostDetailBody({
       {showHero && !metaOnly && !descOnly && !actionsOnly ? (
         <View style={styles.heroWrap}>
           {hero ? (
-            <Image source={{ uri: hero }} style={styles.hero} resizeMode="cover" />
+            <CachedImage uri={hero} style={styles.hero} resizeMode="cover" />
           ) : (
             <View style={[styles.hero, styles.heroPh]}>
               <Ionicons name="image-outline" size={32} color="#94a3b8" />

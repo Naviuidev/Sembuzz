@@ -4,6 +4,7 @@ import { CreateCategoryDto } from '../dto/create-category.dto';
 import { CreateSubCategoryDto } from '../dto/create-subcategory.dto';
 import { UpdateCategoryDto } from '../dto/update-category.dto';
 import { UpdateSubCategoryDto } from '../dto/update-subcategory.dto';
+import { invalidateSchoolOverviewCache } from '../../master-admin/schools/school-overview-cache.registry';
 
 @Injectable()
 export class CategoriesService {
@@ -56,7 +57,7 @@ export class CategoriesService {
     }
 
     // Create category with optional subcategories
-    return this.prisma.category.create({
+    const created = await this.prisma.category.create({
       data: {
         schoolId,
         name,
@@ -70,6 +71,8 @@ export class CategoriesService {
         subcategories: true,
       },
     });
+    invalidateSchoolOverviewCache(schoolId);
+    return created;
   }
 
   async update(id: string, schoolId: string, updateCategoryDto: UpdateCategoryDto) {
@@ -92,20 +95,24 @@ export class CategoriesService {
       }
     }
 
-    return this.prisma.category.update({
+    const updated = await this.prisma.category.update({
       where: { id },
       data: updateCategoryDto,
       include: {
         subcategories: true,
       },
     });
+    invalidateSchoolOverviewCache(schoolId);
+    return updated;
   }
 
   async remove(id: string, schoolId: string) {
-    const category = await this.findOne(id, schoolId);
-    return this.prisma.category.delete({
+    await this.findOne(id, schoolId);
+    const deleted = await this.prisma.category.delete({
       where: { id },
     });
+    invalidateSchoolOverviewCache(schoolId);
+    return deleted;
   }
 
   // SubCategory methods
@@ -129,12 +136,14 @@ export class CategoriesService {
       throw new BadRequestException(`SubCategory with name "${name}" already exists in this category`);
     }
 
-    return this.prisma.subCategory.create({
+    const created = await this.prisma.subCategory.create({
       data: {
         categoryId,
         name,
       },
     });
+    invalidateSchoolOverviewCache(schoolId);
+    return created;
   }
 
   async updateSubCategory(id: string, schoolId: string, updateSubCategoryDto: UpdateSubCategoryDto) {
@@ -169,10 +178,12 @@ export class CategoriesService {
       }
     }
 
-    return this.prisma.subCategory.update({
+    const updated = await this.prisma.subCategory.update({
       where: { id },
       data: updateSubCategoryDto,
     });
+    invalidateSchoolOverviewCache(schoolId);
+    return updated;
   }
 
   async removeSubCategory(id: string, schoolId: string) {
@@ -190,8 +201,10 @@ export class CategoriesService {
       throw new NotFoundException(`SubCategory with id ${id} not found`);
     }
 
-    return this.prisma.subCategory.delete({
+    const deleted = await this.prisma.subCategory.delete({
       where: { id },
     });
+    invalidateSchoolOverviewCache(schoolId);
+    return deleted;
   }
 }

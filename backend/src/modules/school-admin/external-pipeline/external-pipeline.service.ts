@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { invalidateSchoolScopedServerCaches } from '../../master-admin/schools/school-overview-cache.registry';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { PipelineRequestMessagesService } from '../../external-pipeline-request-messages/pipeline-request-messages.service';
 import { PipelineActionMessageDto } from './dto/pipeline-action.dto';
@@ -103,6 +104,7 @@ export class SchoolAdminExternalPipelineService {
       },
       include: requestInclude,
     });
+    invalidateSchoolScopedServerCaches(schoolId);
     return updated;
   }
 
@@ -120,6 +122,7 @@ export class SchoolAdminExternalPipelineService {
       },
       include: requestInclude,
     });
+    invalidateSchoolScopedServerCaches(schoolId);
     return updated;
   }
 
@@ -139,6 +142,7 @@ export class SchoolAdminExternalPipelineService {
       },
       include: requestInclude,
     });
+    invalidateSchoolScopedServerCaches(schoolId);
     return updated;
   }
 }

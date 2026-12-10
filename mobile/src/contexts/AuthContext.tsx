@@ -2,6 +2,8 @@ import React, { createContext, useContext, useState, useCallback, useEffect } fr
 import { Linking } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api } from '../config/api';
+import { queryClient } from '../config/queryClient';
+import { clearUserScopedQueryCaches } from '../config/cacheInvalidation';
 import { unregisterCurrentPushToken } from '../utils/pushToken';
 
 const TOKEN_KEY = 'user-token';
@@ -48,11 +50,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const logout = useCallback(async () => {
+    const prevId = user?.id;
     await unregisterCurrentPushToken();
+    clearUserScopedQueryCaches(queryClient, prevId);
     await AsyncStorage.removeItem(TOKEN_KEY);
     setToken(null);
     setUser(null);
-  }, []);
+  }, [user?.id]);
 
   const applyBearerToken = useCallback(async (t: string) => {
     await AsyncStorage.setItem(TOKEN_KEY, t);
@@ -138,6 +142,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [applyBearerToken]);
 
   const login = useCallback(async (email: string, password: string) => {
+    clearUserScopedQueryCaches(queryClient, user?.id);
     const res = await api.post<{ access_token: string; user: User }>('/user/auth/login', {
       email: email.trim(),
       password,
@@ -148,7 +153,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     // Load the full profile from /me so Settings and tab avatar match a cold start.
     await applyBearerToken(t);
-  }, [applyBearerToken]);
+  }, [applyBearerToken, user?.id]);
 
   return (
     <AuthContext.Provider value={{ user, token, loading, login, logout, refreshMe, setUser }}>

@@ -18,6 +18,10 @@ import {
 } from '../../direct-chats/direct-chat.util';
 import { chatMessagePreviewText, parseChatMessagePayload } from '../../chat-messages/chat-attachment.util';
 import { SendDirectMessageDto } from './dto/send-direct-message.dto';
+import {
+  buildDateFieldIdCursorWhere,
+  parseCreatedAtCursorLimit,
+} from '../../../common/pagination/pagination.util';
 
 @Injectable()
 export class UserDirectChatsService {
@@ -99,18 +103,40 @@ export class UserDirectChatsService {
     };
   }
 
-  private async countUnreadForConversation(
-    conversationId: string,
+  private async unreadCountsForConversations(
     currentUserId: string,
-    lastReadAt: Date | null,
-  ) {
-    return this.prisma.directMessage.count({
+    rows: Array<{
+      id: string;
+      userOneId: string;
+      userTwoId: string;
+      userOneLastReadAt: Date | null;
+      userTwoLastReadAt: Date | null;
+    }>,
+  ): Promise<Map<string, number>> {
+    const counts = new Map<string, number>();
+    if (rows.length === 0) return counts;
+
+    for (const row of rows) counts.set(row.id, 0);
+
+    const lastReadByConv = new Map(
+      rows.map((row) => [row.id, lastReadAtForUser(row, currentUserId)] as const),
+    );
+
+    const messages = await this.prisma.directMessage.findMany({
       where: {
-        conversationId,
+        conversationId: { in: rows.map((r) => r.id) },
         senderUserId: { not: currentUserId },
-        ...(lastReadAt ? { createdAt: { gt: lastReadAt } } : {}),
       },
+      select: { conversationId: true, createdAt: true },
     });
+
+    for (const msg of messages) {
+      const lastRead = lastReadByConv.get(msg.conversationId);
+      if (lastRead && msg.createdAt <= lastRead) continue;
+      counts.set(msg.conversationId, (counts.get(msg.conversationId) ?? 0) + 1);
+    }
+
+    return counts;
   }
 
   private async markConversationRead(
@@ -265,8 +291,8 @@ export class UserDirectChatsService {
       },
     });
 
-    let unreadCount = 0;
     let pendingIncomingCount = 0;
+    const acceptedRows: typeof conversations = [];
 
     for (const row of conversations) {
       const otherUserId = row.userOneId === user.id ? row.userTwoId : row.userOneId;
@@ -275,11 +301,14 @@ export class UserDirectChatsService {
         pendingIncomingCount += 1;
         continue;
       }
-      if (peerStatus !== 'accepted') continue;
-      if (row.blockedByUserId) continue;
-      const lastReadAt = lastReadAtForUser(row, user.id);
-      unreadCount += await this.countUnreadForConversation(row.id, user.id, lastReadAt);
+      if (peerStatus === 'accepted' && !row.blockedByUserId) {
+        acceptedRows.push(row);
+      }
     }
+
+    const unreadByConv = await this.unreadCountsForConversations(user.id, acceptedRows);
+    let unreadCount = 0;
+    for (const n of unreadByConv.values()) unreadCount += n;
 
     return { unreadCount, pendingIncomingCount };
   }
@@ -316,24 +345,26 @@ export class UserDirectChatsService {
       },
     });
 
-    const items = await Promise.all(
-      rows.map(async (row) => {
+    const acceptedForUnread = rows.filter((row) => {
+      const otherUser = row.userOne.id === user.id ? row.userTwo : row.userOne;
+      return peerStatusForConversation(row, user.id, otherUser.id) === 'accepted';
+    });
+    const unreadByConv = await this.unreadCountsForConversations(user.id, acceptedForUnread);
+
+    const items = rows
+      .map((row) => {
         const otherUser = row.userOne.id === user.id ? row.userTwo : row.userOne;
         const peerStatus = peerStatusForConversation(row, user.id, otherUser.id);
         if (peerStatus === 'pending_outgoing') {
           return null;
         }
-        const lastReadAt = lastReadAtForUser(row, user.id);
         const unreadCount =
-          peerStatus === 'accepted'
-            ? await this.countUnreadForConversation(row.id, user.id, lastReadAt)
-            : 1;
+          peerStatus === 'accepted' ? (unreadByConv.get(row.id) ?? 0) : 1;
         return this.formatConversation(row, user.id, unreadCount);
-      }),
-    );
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
 
     return items
-      .filter((item): item is NonNullable<typeof item> => item !== null)
       .sort((a, b) => {
         const aIncoming = a.peerStatus === 'pending_incoming' ? 1 : 0;
         const bIncoming = b.peerStatus === 'pending_incoming' ? 1 : 0;
@@ -383,15 +414,10 @@ export class UserDirectChatsService {
       },
     });
 
-    const items = await Promise.all(
-      rows.map(async (row) => {
-        const lastReadAt = lastReadAtForUser(row, user.id);
-        const unreadCount = await this.countUnreadForConversation(row.id, user.id, lastReadAt);
-        return this.formatConversation(row, user.id, unreadCount);
-      }),
+    const unreadByConv = await this.unreadCountsForConversations(user.id, rows);
+    return rows.map((row) =>
+      this.formatConversation(row, user.id, unreadByConv.get(row.id) ?? 0),
     );
-
-    return items;
   }
 
   async sendRequest(userId: string, otherUserId: string) {
@@ -508,18 +534,52 @@ export class UserDirectChatsService {
     };
   }
 
-  async listMessages(userId: string, conversationId: string) {
+  async listMessages(
+    userId: string,
+    conversationId: string,
+    query?: { limit?: string; beforeCreatedAt?: string; beforeId?: string },
+  ) {
     const user = await this.getActiveUser(userId);
     await this.assertIndividualMessagingAvailable(user.schoolId);
     const conversation = await this.getConversationForUser(conversationId, user.id, user.schoolId);
     this.assertAccepted(conversation);
 
-    const messages = await this.prisma.directMessage.findMany({
-      where: { conversationId },
-      orderBy: { createdAt: 'asc' },
-      take: 200,
-      select: DIRECT_MESSAGE_SELECT,
-    });
+    const wantsOlder =
+      (query?.beforeCreatedAt != null && query.beforeCreatedAt.trim() !== '') ||
+      (query?.limit != null && query.limit.trim() !== '');
+    let messages;
+    if (!wantsOlder) {
+      messages = await this.prisma.directMessage.findMany({
+        where: { conversationId },
+        orderBy: { createdAt: 'asc' },
+        take: 200,
+        select: DIRECT_MESSAGE_SELECT,
+      });
+    } else {
+      const { take, cursorValid, cursorAt, cursorId } = parseCreatedAtCursorLimit(
+        {
+          limit: query?.limit,
+          cursorCreatedAt: query?.beforeCreatedAt,
+          cursorId: query?.beforeId,
+        },
+        { defaultLimit: 50, maxLimit: 100 },
+      );
+      const where = cursorValid
+        ? {
+            AND: [
+              { conversationId },
+              buildDateFieldIdCursorWhere('createdAt', cursorAt!, cursorId!),
+            ],
+          }
+        : { conversationId };
+      const batch = await this.prisma.directMessage.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take,
+        select: DIRECT_MESSAGE_SELECT,
+      });
+      messages = batch.reverse();
+    }
 
     await this.markConversationRead(conversation, user.id);
 

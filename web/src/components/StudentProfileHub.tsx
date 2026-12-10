@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import '../styles/events-profile.css';
 import type { ApprovedEventPublic } from '../services/public-events.service';
 import { imageSrc } from '../utils/image';
 

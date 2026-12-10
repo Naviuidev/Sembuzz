@@ -21,6 +21,7 @@ import { AdsAdminGuard } from '../guards/ads-admin.guard';
 import { AdsAdminSponsoredAdsService } from './sponsored-ads.service';
 import { CreateSponsoredAdDto } from './dto/create-sponsored-ad.dto';
 import { UpdateSponsoredAdDto } from './dto/update-sponsored-ad.dto';
+import { PublicImageUploadService } from '../../../common/media/public-image-upload.service';
 
 const MAX_SIZE = 5 * 1024 * 1024; // 5MB
 const ALLOWED_MIMES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
@@ -29,7 +30,10 @@ const SPONSORED_IMAGES_DIR = path.join(process.cwd(), 'uploads', 'ads-admin-spon
 @Controller('ads-admin/sponsored-ads')
 @UseGuards(AdsAdminGuard)
 export class AdsAdminSponsoredAdsController {
-  constructor(private readonly sponsoredAdsService: AdsAdminSponsoredAdsService) {}
+  constructor(
+    private readonly sponsoredAdsService: AdsAdminSponsoredAdsService,
+    private readonly publicImageUpload: PublicImageUploadService,
+  ) {}
 
   @Post('upload-image')
   @UseInterceptors(
@@ -54,7 +58,9 @@ export class AdsAdminSponsoredAdsController {
     if (!ALLOWED_MIMES.includes(file.mimetype)) {
       throw new BadRequestException('Allowed types: JPEG, PNG, GIF, WebP');
     }
-    return { url: `/uploads/ads-admin-sponsored-ads/${file.filename}` };
+    return this.publicImageUpload.completeUpload(
+      `/uploads/ads-admin-sponsored-ads/${file.filename}`,
+    );
   }
 
   @Post()

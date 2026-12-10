@@ -11,6 +11,7 @@ import {
   assertNoPendingEditForOriginal,
   isLivePostEditTarget,
 } from '../../events/event-edit-revision.util';
+import { invalidateSchoolScopedServerCaches } from '../../master-admin/schools/school-overview-cache.registry';
 import { PushNotificationService } from '../../push/push-notification.service';
 import {
   normalizeEventLocation,
@@ -85,6 +86,7 @@ export class SchoolAdminPostsService {
           .catch(() => undefined);
       }
 
+      invalidateSchoolScopedServerCaches(schoolId);
       return created;
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2003') {
@@ -161,6 +163,7 @@ export class SchoolAdminPostsService {
       throw new NotFoundException('Post not found');
     }
     await this.prisma.event.delete({ where: { id } });
+    invalidateSchoolScopedServerCaches(schoolId);
     return { deleted: true };
   }
 
@@ -357,6 +360,7 @@ export class SchoolAdminPostsService {
         },
       },
     });
+    invalidateSchoolScopedServerCaches(schoolId);
     return updated;
   }
 

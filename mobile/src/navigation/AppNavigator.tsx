@@ -71,7 +71,11 @@ function TabBarBackground() {
 function BottomNavBar({ state, navigation }: any) {
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
-  const { count: chatUnreadCount } = useMessagesUnreadCount(state.index);
+  const chatTabIndex = state.routes.findIndex((r: { name: string }) => r.name === 'Chat');
+  const { count: chatUnreadCount } = useMessagesUnreadCount({
+    activeTabIndex: state.index,
+    chatTabIndex: chatTabIndex >= 0 ? chatTabIndex : undefined,
+  });
   const activeRouteName = state.routes[state.index]?.name;
 
   return (
@@ -145,6 +149,7 @@ function MainTabsNavigator() {
     <Tab.Navigator
       tabBar={(props) => <BottomNavBar {...props} />}
       screenOptions={{
+        lazy: true,
         headerShown: false,
         sceneStyle: { backgroundColor: 'transparent' },
         tabBarStyle: {
@@ -162,7 +167,7 @@ function MainTabsNavigator() {
       initialRouteName="Events"
     >
       <Tab.Screen name="Search" component={SearchScreen} options={{ tabBarLabel: 'Search' }} />
-      <Tab.Screen name="Events" component={EventsScreen} options={{ tabBarLabel: 'Home' }} />
+      <Tab.Screen name="Events" component={EventsScreen} options={{ tabBarLabel: 'Home', lazy: false }} />
       <Tab.Screen name="Apps" component={AppsScreen} options={{ tabBarLabel: 'Apps' }} />
       <Tab.Screen name="Chat" component={ChatScreen} options={{ tabBarLabel: 'Chat' }} />
       <Tab.Screen

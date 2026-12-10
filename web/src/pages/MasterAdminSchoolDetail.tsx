@@ -14,6 +14,8 @@ import {
   type MasterAdminSchoolSectionDef,
   type MasterAdminSchoolSectionId,
 } from '../constants/masterAdminSchoolSections';
+import { protectedQueryKey } from '../config/protectedQueryKey';
+import { queryStaleTimes } from '../config/queryStaleTimes';
 import { masterAdminSchoolsService } from '../services/master-admin-schools.service';
 
 const OVERVIEW_SECTION: MasterAdminSchoolSectionDef = {
@@ -50,12 +52,38 @@ export const MasterAdminSchoolDetail = () => {
   const activeSection: MasterAdminSchoolSectionId =
     sectionParam && isMasterAdminSchoolSectionId(sectionParam) ? sectionParam : 'overview';
 
-  const { data: overview, isLoading, isError, error } = useQuery({
-    queryKey: ['master-admin', 'schools', schoolId, 'overview'],
-    queryFn: () => masterAdminSchoolsService.getOverview(schoolId!),
-    enabled: Boolean(schoolId),
+  const needsCategoryTree = activeSection !== 'overview';
+
+  const actorSub = user?.id ?? '';
+  const actorRole = user?.role ?? '';
+
+  const { data: summary } = useQuery({
+    queryKey: protectedQueryKey.masterAdmin.schoolOverviewSummary(
+      schoolId!,
+      actorSub,
+      actorRole,
+    ),
+    queryFn: () => masterAdminSchoolsService.getOverviewSummary(schoolId!),
+    enabled: Boolean(schoolId) && Boolean(actorSub),
+    staleTime: queryStaleTimes.masterAdminOverview,
     retry: 1,
   });
+
+  const {
+    data: overview,
+    isLoading: overviewLoading,
+    isError,
+    error,
+  } = useQuery({
+    queryKey: protectedQueryKey.masterAdmin.schoolOverview(schoolId!, actorSub, actorRole),
+    queryFn: () => masterAdminSchoolsService.getOverview(schoolId!),
+    enabled: Boolean(schoolId) && Boolean(actorSub),
+    staleTime: queryStaleTimes.masterAdminOverview,
+    retry: 1,
+  });
+
+  const displayOverview = overview ?? (needsCategoryTree ? undefined : summary);
+  const isLoading = needsCategoryTree ? overviewLoading && !overview : overviewLoading && !displayOverview;
 
   const loadErrorMessage = isError
     ? getApiErrorMessage(error, 'Could not load this school.')
@@ -79,18 +107,18 @@ export const MasterAdminSchoolDetail = () => {
     return <Navigate to={`/master-admin/schools/${schoolId}`} replace />;
   }
 
-  const enabledCodes = overview?.enabledFeatures.map((f) => f.code) ?? [];
-  const featureSections = overview ? getMasterAdminSectionsForSchool(enabledCodes) : [];
+  const enabledCodes = displayOverview?.enabledFeatures.map((f) => f.code) ?? [];
+  const featureSections = displayOverview ? getMasterAdminSectionsForSchool(enabledCodes) : [];
   const sections: MasterAdminSchoolSectionDef[] = [OVERVIEW_SECTION, ...featureSections];
 
-  if (overview && activeSection !== 'overview' && !sections.some((s) => s.id === activeSection)) {
+  if (displayOverview && activeSection !== 'overview' && !sections.some((s) => s.id === activeSection)) {
     return <Navigate to={`/master-admin/schools/${schoolId}`} replace />;
   }
 
   return (
     <MasterAdminLayout>
       <div className="master-admin-school-detail-page" style={panelStyle}>
-        <MasterAdminSchoolSecondaryNav sections={sections} schoolName={overview?.school.name} />
+        <MasterAdminSchoolSecondaryNav sections={sections} schoolName={displayOverview?.school.name} />
         <div className="master-admin-school-content">
           <div className="master-admin-school-content-toolbar">
             <Link to="/master-admin/schools" className="admin-btn-secondary">
@@ -100,7 +128,7 @@ export const MasterAdminSchoolDetail = () => {
           </div>
           {isLoading ? (
             <p className="master-admin-detail-muted">Loading school…</p>
-          ) : isError || !overview ? (
+          ) : isError || !displayOverview ? (
             <div className="admin-empty-state">
               <p className="master-admin-detail-muted mb-2">
                 {loadErrorMessage ?? 'Could not load this school.'}
@@ -112,8 +140,12 @@ export const MasterAdminSchoolDetail = () => {
             </div>
           ) : (
             <>
-              <SectionPageTitle section={activeSection} schoolName={overview.school.name} />
-              <MasterAdminSchoolSectionContent section={activeSection} overview={overview} schoolId={schoolId} />
+              <SectionPageTitle section={activeSection} schoolName={displayOverview.school.name} />
+              <MasterAdminSchoolSectionContent
+                section={activeSection}
+                overview={displayOverview}
+                schoolId={schoolId}
+              />
             </>
           )}
         </div>

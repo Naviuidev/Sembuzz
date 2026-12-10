@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { invalidateSchoolOverviewCache } from '../schools/school-overview-cache.registry';
 import {
   blocksHaveText,
   clipForMysqlText,
@@ -117,7 +118,7 @@ export class MasterAdminBlogsService {
     const { content, contentBlocksJson } = this.buildBlogContent(dto);
 
     try {
-      return await this.prisma.blogPost.create({
+      const created = await this.prisma.blogPost.create({
         data: {
           subCategoryAdminId,
           subCategoryId: dto.subCategoryId,
@@ -138,6 +139,8 @@ export class MasterAdminBlogsService {
         },
         select: blogDetailSelect,
       });
+      invalidateSchoolOverviewCache(dto.schoolId);
+      return created;
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2003') {
         throw new BadRequestException('Invalid subcategory for this school.');
@@ -160,7 +163,7 @@ export class MasterAdminBlogsService {
 
     const now = new Date();
 
-    return this.prisma.blogPost.update({
+    const updated = await this.prisma.blogPost.update({
       where: { id: blogId },
       data: {
         title,
@@ -181,6 +184,8 @@ export class MasterAdminBlogsService {
       },
       select: blogDetailSelect,
     });
+    invalidateSchoolOverviewCache(schoolId);
+    return updated;
   }
 
   async publish(blogId: string, schoolId: string) {
@@ -201,6 +206,7 @@ export class MasterAdminBlogsService {
       },
     });
     await this.setBlogPublishedAt(blogId, new Date());
+    invalidateSchoolOverviewCache(schoolId);
     return this.getOne(blogId, schoolId);
   }
 }

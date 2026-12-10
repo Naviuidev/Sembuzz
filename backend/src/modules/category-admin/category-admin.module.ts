@@ -15,6 +15,7 @@ import { CategoryAdminClubGroupChatDeleteRequestsModule } from './club-group-cha
 import { CategoryAdminStudentChatGroupDeleteRequestsModule } from './student-chat-group-delete-requests/category-admin-student-chat-group-delete-requests.module';
 import { SubCategoryAdminsModule } from './subcategory-admins/subcategory-admins.module';
 import { AdminEmailChangeRequestsModule } from '../admin-email-change-requests/admin-email-change-requests.module';
+import { CategoryAdminDashboardModule } from './dashboard/category-admin-dashboard.module';
 
 @Module({
   imports: [
@@ -34,6 +35,7 @@ import { AdminEmailChangeRequestsModule } from '../admin-email-change-requests/a
     CategoryAdminStudentChatGroupDeleteRequestsModule,
     SubCategoryAdminsModule,
     AdminEmailChangeRequestsModule,
+    CategoryAdminDashboardModule,
   ],
   exports: [
     CategoryAdminAuthModule,

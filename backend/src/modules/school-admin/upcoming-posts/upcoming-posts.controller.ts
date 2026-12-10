@@ -20,6 +20,7 @@ import { SchoolAdminGuard } from '../guards/school-admin.guard';
 import { UpcomingPostsService } from './upcoming-posts.service';
 import { CreateUpcomingPostDto } from './dto/create-upcoming-post.dto';
 import { UpdateUpcomingPostDto } from './dto/update-upcoming-post.dto';
+import { PublicImageUploadService } from '../../../common/media/public-image-upload.service';
 
 const MAX_SIZE = 10 * 1024 * 1024; // 10MB
 const ALLOWED_MIMES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
@@ -28,7 +29,10 @@ const UPLOAD_DIR = path.join(process.cwd(), 'uploads', 'school-admin-upcoming-im
 @Controller('school-admin/upcoming-posts')
 @UseGuards(SchoolAdminGuard)
 export class UpcomingPostsController {
-  constructor(private readonly service: UpcomingPostsService) {}
+  constructor(
+    private readonly service: UpcomingPostsService,
+    private readonly publicImageUpload: PublicImageUploadService,
+  ) {}
 
   @Post('upload-image')
   @UseInterceptors(
@@ -49,7 +53,9 @@ export class UpcomingPostsController {
   uploadImage(@UploadedFile() file: Express.Multer.File): { url: string } {
     if (!file) throw new BadRequestException('File is required');
     if (!ALLOWED_MIMES.includes(file.mimetype)) throw new BadRequestException('Allowed: JPEG, PNG, GIF, WebP');
-    return { url: `/uploads/school-admin-upcoming-images/${file.filename}` };
+    return this.publicImageUpload.completeUpload(
+      `/uploads/school-admin-upcoming-images/${file.filename}`,
+    );
   }
 
   @Post()

@@ -123,9 +123,37 @@ location /uploads/ {
 
 ---
 
-## F. Nginx (one-time; already set for Sembuzz)
+## F. Nginx (one-time; Phase 9 templates)
 
-- **sembuzz.com** → `root /var/www/Sembuzz/web/dist;` + `try_files … /index.html`
-- **api.sembuzz.com** → `proxy_pass http://127.0.0.1:3000;`
+Production configs: **`deploy/nginx/`** (SPA caching, public uploads, gzip, rate limits, HTTPS).
 
-Edit: `sudo nano /etc/nginx/sites-enabled/sembuzz` then `sudo nginx -t && sudo systemctl reload nginx`.
+```bash
+# Once on VPS — add inside http { } in /etc/nginx/nginx.conf:
+include /etc/nginx/snippets/sembuzz-rate-limit.conf;
+
+sudo bash /var/www/Sembuzz/deploy/scripts/nginx-install.sh
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+See **`docs/performance/VPS_NGINX_PM2_OPTIMIZATION.md`**.
+
+## H. PM2 (Phase 9)
+
+Prefer the ecosystem file (single worker, log paths, graceful shutdown):
+
+```bash
+pm2 start /var/www/Sembuzz/deploy/pm2/ecosystem.config.cjs
+pm2 save
+```
+
+Health check: `curl -s https://api.sembuzz.com/health`
+
+## I. Security regression (Phase 10)
+
+After perf/nginx/cache deploys:
+
+```bash
+API_URL=https://api.sembuzz.com ./deploy/scripts/security-smoke.sh
+```
+
+Full role matrix: `docs/performance/SECURITY_REGRESSION_VALIDATION.md`.

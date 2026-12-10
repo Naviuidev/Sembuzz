@@ -106,8 +106,11 @@ export class UserDirectChatsController {
   async listMessages(
     @Request() req: { user: { sub: string } },
     @Param('id') id: string,
+    @Query('limit') limit?: string,
+    @Query('beforeCreatedAt') beforeCreatedAt?: string,
+    @Query('beforeId') beforeId?: string,
   ) {
-    return this.service.listMessages(req.user.sub, id);
+    return this.service.listMessages(req.user.sub, id, { limit, beforeCreatedAt, beforeId });
   }
 
   @Post(':id/messages')

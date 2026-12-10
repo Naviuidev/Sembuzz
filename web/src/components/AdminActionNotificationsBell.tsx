@@ -6,6 +6,7 @@ import {
   fetchAdminActionItems,
   type AdminActionItemsRole,
 } from '../services/admin-action-items.service';
+import { refetchIntervalWhenVisible } from '../utils/refetchWhenVisible';
 
 const TEXT_DARK = '#1a1f2e';
 
@@ -27,7 +28,7 @@ export function AdminActionNotificationsBell({
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: adminActionItemsQueryKey(role),
     queryFn: () => fetchAdminActionItems(role),
-    refetchInterval: 60_000,
+    refetchInterval: refetchIntervalWhenVisible(60_000),
     staleTime: 15_000,
   });
 

@@ -8,6 +8,7 @@ import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 import {
   findSubCategoryAssignments,
+  findSubCategoryAssignmentsBatch,
   pickPrimarySubCategory,
 } from '../../subcategory-admin/subcategory-admin-relations.util';
 
@@ -59,19 +60,22 @@ export class SubCategoryAdminsService {
       orderBy: { createdAt: 'desc' },
     });
 
-    return Promise.all(
-      admins.map(async (admin) => {
-        const assigned = await findSubCategoryAssignments(this.prisma, admin.id, admin.subCategoryId);
-        const primary = pickPrimarySubCategory(assigned, admin.subCategoryId);
-        return {
-          ...admin,
-          subCategory: primary ? { id: primary.id, name: primary.name } : null,
-          subCategories: assigned.map((sc) => ({
-            subCategory: { id: sc.id, name: sc.name },
-          })),
-        };
-      }),
+    const assignmentsByAdmin = await findSubCategoryAssignmentsBatch(
+      this.prisma,
+      admins.map((a) => ({ id: a.id, subCategoryId: a.subCategoryId })),
     );
+
+    return admins.map((admin) => {
+      const assigned = assignmentsByAdmin.get(admin.id) ?? [];
+      const primary = pickPrimarySubCategory(assigned, admin.subCategoryId);
+      return {
+        ...admin,
+        subCategory: primary ? { id: primary.id, name: primary.name } : null,
+        subCategories: assigned.map((sc) => ({
+          subCategory: { id: sc.id, name: sc.name },
+        })),
+      };
+    });
   }
 
   async findOne(id: string, categoryId: string, categoryAdminId: string) {

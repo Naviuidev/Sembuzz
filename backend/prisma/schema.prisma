@@ -902,6 +902,7 @@ model CategoryAdminQuery {
 
   @@index([categoryAdminId])
   @@index([schoolId])
+  @@index([schoolId, status])
   @@index([status])
   @@map("category_admin_queries")
 }
@@ -943,12 +944,17 @@ model Event {
   comments           EventComment[]
   savedBy            UserSavedEvent[]
 
+  @@index([categoryId, status, createdAt])
   @@index([subCategoryAdminId])
+  @@index([subCategoryAdminId, status])
   @@index([schoolAdminId])
   @@index([subCategoryId])
   @@index([status])
+  @@index([status, updatedAt])
   @@index([publishAt])
   @@index([schoolId])
+  @@index([schoolId, status, updatedAt])
+  @@index([schoolId, status, publishAt])
   @@index([resubmitFromEventId])
   @@map("events")
 }
@@ -1031,6 +1037,7 @@ model UpcomingPost {
   subCategory SubCategory @relation(fields: [subCategoryId], references: [id], onDelete: Cascade)
 
   @@index([schoolId])
+  @@index([schoolId, scheduledTo])
   @@index([scheduledTo])
   @@map("upcoming_posts")
 }
@@ -1158,6 +1165,7 @@ model User {
   passwordResetOtps         UserPasswordResetOtp[]
 
   @@index([schoolId])
+  @@index([schoolId, status, createdAt])
   @@index([email])
   @@index([status])
   @@map("users")
@@ -1191,6 +1199,7 @@ model UserHelpQuery {
   school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
 
   @@index([schoolId])
+  @@index([schoolId, status])
   @@index([userId])
   @@map("user_help_queries")
 }
@@ -1274,7 +1283,9 @@ model BlogPost {
   @@index([subCategoryId])
   @@index([categoryId])
   @@index([status])
+  @@index([status, updatedAt])
   @@index([schoolId])
+  @@index([schoolId, status, updatedAt])
   @@index([publishedAt])
   @@map("blog_posts")
 }

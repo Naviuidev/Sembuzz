@@ -1,0 +1,2 @@
+-- Phase 3: composite index for public/admin feeds filtering by school + status and sorting by updatedAt
+CREATE INDEX `events_schoolId_status_updatedAt_idx` ON `events`(`schoolId`, `status`, `updatedAt`);

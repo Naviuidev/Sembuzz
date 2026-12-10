@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CreateUpcomingPostDto } from './dto/create-upcoming-post.dto';
 import { UpdateUpcomingPostDto } from './dto/update-upcoming-post.dto';
+import { invalidateSchoolScopedServerCaches } from '../../master-admin/schools/school-overview-cache.registry';
 
 /** Parse YYYY-MM-DD as a calendar date (noon UTC) so the stored DATE is correct in any server timezone. */
 function parseDateOnly(isoDateStr: string): Date {
@@ -29,7 +30,7 @@ export class UpcomingPostsService {
       throw new BadRequestException('scheduledTo must be a valid ISO 8601 date string (e.g. YYYY-MM-DD).');
     }
     try {
-      return await this.prisma.upcomingPost.create({
+      const row = await this.prisma.upcomingPost.create({
         data: {
           schoolId,
           categoryId: dto.categoryId,
@@ -45,6 +46,8 @@ export class UpcomingPostsService {
           subCategory: { select: { id: true, name: true } },
         },
       });
+      invalidateSchoolScopedServerCaches(schoolId);
+      return row;
     } catch (e) {
       const errMsg = e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : '';
       if (e instanceof Prisma.PrismaClientKnownRequestError) {
@@ -114,7 +117,7 @@ export class UpcomingPostsService {
         throw new BadRequestException('scheduledTo must be a valid ISO 8601 date string (e.g. YYYY-MM-DD).');
       }
     }
-    return this.prisma.upcomingPost.update({
+    const updated = await this.prisma.upcomingPost.update({
       where: { id },
       data,
       include: {
@@ -123,12 +126,15 @@ export class UpcomingPostsService {
         subCategory: { select: { id: true, name: true } },
       },
     });
+    invalidateSchoolScopedServerCaches(schoolId);
+    return updated;
   }
 
   async remove(id: string, schoolId: string) {
     const existing = await this.prisma.upcomingPost.findFirst({ where: { id, schoolId } });
     if (!existing) throw new NotFoundException('Upcoming post not found');
     await this.prisma.upcomingPost.delete({ where: { id } });
+    invalidateSchoolScopedServerCaches(schoolId);
     return { deleted: true };
   }
 

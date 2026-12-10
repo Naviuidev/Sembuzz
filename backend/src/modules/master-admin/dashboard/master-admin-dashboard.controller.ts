@@ -12,4 +12,9 @@ export class MasterAdminDashboardController {
   getSummary(@Request() req: { user: MasterAdminJwtPayload }) {
     return this.dashboardService.getSummary(req.user);
   }
+
+  @Get('recent-schools')
+  getRecentSchools(@Request() req: { user: MasterAdminJwtPayload }) {
+    return this.dashboardService.getRecentSchools(req.user);
+  }
 }

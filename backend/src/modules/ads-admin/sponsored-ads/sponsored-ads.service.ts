@@ -1,4 +1,5 @@
 import { Injectable, ForbiddenException } from '@nestjs/common';
+import { invalidateSchoolScopedServerCaches } from '../../master-admin/schools/school-overview-cache.registry';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CreateSponsoredAdDto } from './dto/create-sponsored-ad.dto';
 import { UpdateSponsoredAdDto } from './dto/update-sponsored-ad.dto';
@@ -27,7 +28,7 @@ export class AdsAdminSponsoredAdsService {
     const endAt = new Date(dto.endAt);
     if (endAt <= startAt) throw new ForbiddenException('End date/time must be after start date/time');
     const imageUrls = dto.imageUrls?.trim() || null;
-    return this.client.sponsoredAd.create({
+    const row = await this.client.sponsoredAd.create({
       data: {
         adsAdminId,
         schoolId,
@@ -40,6 +41,8 @@ export class AdsAdminSponsoredAdsService {
         endAt,
       },
     });
+    invalidateSchoolScopedServerCaches(schoolId);
+    return row;
   }
 
   async listByAdsAdmin(adsAdminId: string) {
@@ -103,7 +106,7 @@ export class AdsAdminSponsoredAdsService {
     const startAt = new Date(dto.startAt);
     const endAt = new Date(dto.endAt);
     if (endAt <= startAt) throw new ForbiddenException('End date/time must be after start date/time');
-    return this.client.sponsoredAd.update({
+    const updated = await this.client.sponsoredAd.update({
       where: { id },
       data: {
         startAt,
@@ -114,12 +117,16 @@ export class AdsAdminSponsoredAdsService {
         ...(dto.imageUrls !== undefined ? { imageUrls: dto.imageUrls?.trim() || null } : {}),
       },
     });
+    invalidateSchoolScopedServerCaches(ad.schoolId);
+    return updated;
   }
 
   async endNow(adsAdminId: string, id: string) {
     const ad = await this.client.sponsoredAd.findFirst({ where: { id, adsAdminId } });
     if (!ad) throw new ForbiddenException('Sponsored ad not found');
-    return this.client.sponsoredAd.update({ where: { id }, data: { endAt: new Date() } });
+    const ended = await this.client.sponsoredAd.update({ where: { id }, data: { endAt: new Date() } });
+    invalidateSchoolScopedServerCaches(ad.schoolId);
+    return ended;
   }
 
   async remove(adsAdminId: string, id: string) {
@@ -130,6 +137,7 @@ export class AdsAdminSponsoredAdsService {
       throw new ForbiddenException('Cannot delete an active ad. Set the ad to inactive first, then you can delete it.');
     }
     await this.client.sponsoredAd.delete({ where: { id } });
+    invalidateSchoolScopedServerCaches(ad.schoolId);
     return { deleted: true };
   }
 }

@@ -1,6 +1,12 @@
 import { api, getApiBaseUrl } from '../config/api';
+import type { ApprovedEventsCursor } from '../constants/publicFeed';
 import { imageSrc, schoolLogoSrc } from '../utils/image';
 export { imageSrc, schoolLogoSrc };
+
+export type GetApprovedEventsOptions = {
+  limit?: number;
+  cursor?: ApprovedEventsCursor;
+};
 
 export interface ApprovedEventPublic {
   id: string;
@@ -129,6 +135,7 @@ export async function getApprovedEvents(
   date?: string | null,
   tzOffsetMinutes?: number,
   dateMode?: 'event' | 'posted' | 'combined' | null,
+  options?: GetApprovedEventsOptions,
 ): Promise<ApprovedEventPublic[]> {
   const params: Record<string, string> = {};
   if (schoolId != null && String(schoolId).trim()) params.schoolId = String(schoolId).trim();
@@ -141,6 +148,13 @@ export async function getApprovedEvents(
     if (dateMode === 'event' || dateMode === 'posted') {
       params.dateMode = dateMode;
     }
+  }
+  if (options?.limit != null && Number.isFinite(options.limit) && options.limit > 0) {
+    params.limit = String(Math.trunc(options.limit));
+  }
+  if (options?.cursor?.updatedAt?.trim() && options.cursor.id?.trim()) {
+    params.cursorUpdatedAt = options.cursor.updatedAt.trim();
+    params.cursorId = options.cursor.id.trim();
   }
   const response = await api.get<ApprovedEventPublic[] | { data?: ApprovedEventPublic[] }>('/events/approved', {
     params,

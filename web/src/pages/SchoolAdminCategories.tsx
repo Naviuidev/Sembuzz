@@ -2,6 +2,8 @@ import { useState, useEffect, type CSSProperties } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { SchoolAdminLayout } from '../components/SchoolAdminLayout';
 import { ADMIN_PORTAL_ACCENTS } from '../constants/adminPortalTheme';
+import { invalidatePublicSchoolContent } from '../config/cacheInvalidation';
+import { useSchoolAdminAuth } from '../contexts/SchoolAdminAuthContext';
 import {
   categoriesService,
   type Category,
@@ -71,8 +73,10 @@ function CategoryPickerCard({
 }
 
 export const SchoolAdminCategories = () => {
+  const { user } = useSchoolAdminAuth();
   const panelStyle = { '--admin-accent': ADMIN_PORTAL_ACCENTS.school } as CSSProperties;
   const queryClient = useQueryClient();
+  const bustPublicCaches = () => invalidatePublicSchoolContent(queryClient, user?.schoolId);
   const [isCreatingCategory, setIsCreatingCategory] = useState(false);
   const [isCreatingSubCategory, setIsCreatingSubCategory] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
@@ -144,6 +148,7 @@ export const SchoolAdminCategories = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['categories'] });
+      bustPublicCaches();
       setIsCreatingCategory(false);
       setCategoryFormData({ name: '', subcategories: [] });
       setNewSubCategoryName('');
@@ -155,6 +160,7 @@ export const SchoolAdminCategories = () => {
       categoriesService.update(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['categories'] });
+      bustPublicCaches();
       setSelectedCategory(null);
       setEditCategoryData({ name: '' });
     },
@@ -164,6 +170,7 @@ export const SchoolAdminCategories = () => {
     mutationFn: categoriesService.delete,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['categories'] });
+      bustPublicCaches();
       setDeleteModal({ isOpen: false, type: 'category', item: null });
       setSelectedCategory(null);
     },
@@ -173,6 +180,7 @@ export const SchoolAdminCategories = () => {
     mutationFn: categoriesService.createSubCategory,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['categories'] });
+      bustPublicCaches();
       setIsCreatingSubCategory(false);
       setSubCategoryFormData({ name: '', categoryId: '' });
     },
@@ -183,11 +191,13 @@ export const SchoolAdminCategories = () => {
       categoriesService.updateSubCategory(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['categories'] });
+      bustPublicCaches();
       setEditingSubCategoryId(null);
       setEditSubCategoryData({ name: '' });
       // Refresh selected category to show updated subcategories
       if (selectedCategory) {
         queryClient.invalidateQueries({ queryKey: ['categories'] });
+      bustPublicCaches();
       }
     },
   });
@@ -196,6 +206,7 @@ export const SchoolAdminCategories = () => {
     mutationFn: categoriesService.deleteSubCategory,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['categories'] });
+      bustPublicCaches();
       setDeleteModal({ isOpen: false, type: 'subcategory', item: null });
     },
   });

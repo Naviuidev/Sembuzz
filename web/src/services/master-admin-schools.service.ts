@@ -200,6 +200,13 @@ export const masterAdminSchoolsService = {
     return response.data;
   },
 
+  getOverviewSummary: async (schoolId: string): Promise<MasterAdminSchoolOverview> => {
+    const response = await api.get<MasterAdminSchoolOverview>(
+      `/master-admin/schools/${schoolId}/overview/summary`,
+    );
+    return response.data;
+  },
+
   getOverview: async (schoolId: string): Promise<MasterAdminSchoolOverview> => {
     const response = await api.get<MasterAdminSchoolOverview>(`/master-admin/schools/${schoolId}/overview`);
     return response.data;

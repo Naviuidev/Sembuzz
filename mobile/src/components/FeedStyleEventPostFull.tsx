@@ -1,7 +1,8 @@
 import React from 'react';
-import { View, Text, Image, TouchableOpacity, Linking, StyleSheet, Alert } from 'react-native';
+import { View, Text, TouchableOpacity, Linking, StyleSheet, Alert } from 'react-native';
+import { CachedImage } from './CachedImage';
 import type { ApprovedEventPublic } from '../services/events';
-import { imageSrc } from '../utils/image';
+import { imageSrc, imageSrcWithVariant } from '../utils/image';
 import { parseImageUrls } from '../services/publicBlogs';
 import {
   parseEventActionButtonsPublic,
@@ -46,13 +47,14 @@ export function FeedStyleEventPostFull({ event }: Props) {
     <View style={styles.root}>
       <View style={styles.heroWrap}>
         {firstImage ? (
-          <Image
-            source={{ uri: imageSrc(firstImage) }}
+          <CachedImage
+            uri={imageSrcWithVariant(firstImage, 'detail')}
+            fallbackUri={imageSrc(firstImage)}
             style={styles.heroImage}
             resizeMode="cover"
           />
         ) : schoolHeroImg ? (
-          <Image source={{ uri: imageSrc(schoolHeroImg) }} style={styles.heroImage} resizeMode="cover" />
+          <CachedImage uri={imageSrc(schoolHeroImg)} style={styles.heroImage} resizeMode="cover" />
         ) : (
           <View style={styles.heroPlaceholder}>
             <SchoolLogo school={event.school} size={heroFallbackLogoSize} borderRadius={16} />

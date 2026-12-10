@@ -20,6 +20,7 @@ import { SchoolAdminClubGroupChatDeleteRequestsModule } from './club-group-chat-
 import { SchoolAdminStudentChatGroupDeleteRequestsModule } from './student-chat-group-delete-requests/school-admin-student-chat-group-delete-requests.module';
 import { SchoolAdminExternalPipelineModule } from './external-pipeline/external-pipeline.module';
 import { SchoolAdminExternalPostRequestsModule } from './external-post-requests/external-post-requests.module';
+import { SchoolAdminDashboardModule } from './dashboard/school-admin-dashboard.module';
 
 @Module({
   imports: [
@@ -44,6 +45,7 @@ import { SchoolAdminExternalPostRequestsModule } from './external-post-requests/
     SchoolAdminStudentChatGroupDeleteRequestsModule,
     SchoolAdminExternalPipelineModule,
     SchoolAdminExternalPostRequestsModule,
+    SchoolAdminDashboardModule,
   ],
   exports: [
     SchoolAdminAuthModule,

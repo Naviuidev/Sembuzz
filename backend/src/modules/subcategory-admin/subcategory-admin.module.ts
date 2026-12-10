@@ -12,6 +12,7 @@ import { SubCategoryAdminStudentChatGroupRequestsModule } from './student-chat-g
 import { SubCategoryAdminClubGroupChatDeleteRequestsModule } from './club-group-chat-delete-requests/subcategory-admin-club-group-chat-delete-requests.module';
 import { SubCategoryAdminStudentChatGroupDeleteRequestsModule } from './student-chat-group-delete-requests/subcategory-admin-student-chat-group-delete-requests.module';
 import { SubCategoryAdminExternalConfigModule } from './external-config/external-config.module';
+import { SubCategoryAdminDashboardModule } from './dashboard/subcategory-admin-dashboard.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { SubCategoryAdminExternalConfigModule } from './external-config/external
     SubCategoryAdminClubGroupChatDeleteRequestsModule,
     SubCategoryAdminStudentChatGroupDeleteRequestsModule,
     SubCategoryAdminExternalConfigModule,
+    SubCategoryAdminDashboardModule,
   ],
   exports: [SubCategoryAdminAuthModule],
 })

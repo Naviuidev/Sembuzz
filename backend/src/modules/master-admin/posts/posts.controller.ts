@@ -21,6 +21,7 @@ import { MasterAdminPostsService } from './posts.service';
 import { CreateMasterAdminPostDto } from './dto/create-master-admin-post.dto';
 import { PublishMasterAdminPostDto } from './dto/publish-master-admin-post.dto';
 import { UpdateMasterAdminPostDto } from './dto/update-master-admin-post.dto';
+import { PublicImageUploadService } from '../../../common/media/public-image-upload.service';
 
 const MAX_SIZE = 10 * 1024 * 1024;
 const ALLOWED_MIMES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
@@ -29,7 +30,10 @@ const POST_IMAGES_DIR = path.join(process.cwd(), 'uploads', 'school-admin-post-i
 @Controller('master-admin/posts')
 @UseGuards(MasterAdminGuard)
 export class MasterAdminPostsController {
-  constructor(private readonly postsService: MasterAdminPostsService) {}
+  constructor(
+    private readonly postsService: MasterAdminPostsService,
+    private readonly publicImageUpload: PublicImageUploadService,
+  ) {}
 
   @Get()
   list(@Query('schoolId') schoolId?: string) {
@@ -69,9 +73,9 @@ export class MasterAdminPostsController {
     if (!ALLOWED_MIMES.includes(file.mimetype)) {
       throw new BadRequestException('Allowed types: JPEG, PNG, GIF, WebP');
     }
-    return {
-      url: `/uploads/school-admin-post-images/${file.filename}`,
-    };
+    return this.publicImageUpload.completeUpload(
+      `/uploads/school-admin-post-images/${file.filename}`,
+    );
   }
 
   @Get(':postId')

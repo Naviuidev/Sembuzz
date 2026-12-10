@@ -1,16 +1,12 @@
 import type { CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { SchoolAdminLayout } from '../components/SchoolAdminLayout';
 import { useSchoolAdminAuth } from '../contexts/SchoolAdminAuthContext';
 import { ADMIN_PORTAL_ACCENTS } from '../constants/adminPortalTheme';
-import { schoolAdminStudentsService } from '../services/school-admin-students.service';
-import { schoolAdminPendingUsersService } from '../services/school-admin-pending-users.service';
-import { schoolAdminPostsService } from '../services/school-admin-posts.service';
-import { schoolAdminExternalPipelineService } from '../services/school-admin-external-pipeline.service';
-import { schoolAdminExternalPostRequestsService } from '../services/school-admin-external-post-requests.service';
-import { schoolAdminUpcomingPostsService } from '../services/school-admin-upcoming-posts.service';
-import { schoolAdminUserHelpService } from '../services/school-admin-user-help.service';
+import { protectedQueryKey } from '../config/protectedQueryKey';
+import { queryStaleTimes } from '../config/queryStaleTimes';
+import { schoolAdminDashboardService } from '../services/school-admin-dashboard.service';
 
 function statValue(loading: boolean, value: number | undefined) {
   if (loading || value === undefined) return '…';
@@ -80,62 +76,24 @@ export const SchoolAdminDashboard = () => {
   const { user } = useSchoolAdminAuth();
   const panelStyle = { '--admin-accent': ADMIN_PORTAL_ACCENTS.school } as CSSProperties;
 
-  const { data: approvedUsers, isLoading: approvedLoading } = useQuery({
-    queryKey: ['school-admin', 'students', 'approved'],
-    queryFn: () => schoolAdminStudentsService.getApproved(),
-    staleTime: 60_000,
+  const { data: summary, isLoading: summaryLoading } = useQuery({
+    queryKey: protectedQueryKey.schoolAdmin.dashboardSummary(
+      user?.schoolId ?? '',
+      user?.id ?? '',
+    ),
+    queryFn: schoolAdminDashboardService.getSummary,
+    enabled: !!user?.schoolId && !!user?.id,
+    staleTime: queryStaleTimes.adminDashboard,
+    placeholderData: keepPreviousData,
   });
 
-  const { data: pendingUsers, isLoading: pendingLoading } = useQuery({
-    queryKey: ['school-admin', 'pending-users'],
-    queryFn: () => schoolAdminPendingUsersService.getPendingUsers(),
-    staleTime: 60_000,
-  });
-
-  const { data: posts, isLoading: postsLoading } = useQuery({
-    queryKey: ['school-admin', 'posts', 'dashboard'],
-    queryFn: () => schoolAdminPostsService.getPosts(),
-    staleTime: 60_000,
-  });
-
-  const { data: pipelinePending, isLoading: pipelineLoading } = useQuery({
-    queryKey: ['school-admin', 'external-pipeline', 'pending-count'],
-    queryFn: schoolAdminExternalPipelineService.pendingCount,
-    staleTime: 60_000,
-  });
-
-  const { data: postRequestPending, isLoading: postRequestLoading } = useQuery({
-    queryKey: ['school-admin', 'external-post-requests', 'pending-count'],
-    queryFn: schoolAdminExternalPostRequestsService.pendingCount,
-    staleTime: 60_000,
-  });
-
-  const { data: upcoming, isLoading: upcomingLoading } = useQuery({
-    queryKey: ['school-admin', 'upcoming-posts', 'dashboard'],
-    queryFn: () => schoolAdminUpcomingPostsService.list(),
-    staleTime: 60_000,
-  });
-
-  const { data: helpQueries, isLoading: helpLoading } = useQuery({
-    queryKey: ['school-admin', 'user-help', 'dashboard'],
-    queryFn: () => schoolAdminUserHelpService.getAll(),
-    staleTime: 60_000,
-  });
-
-  const approvedCount = approvedLoading ? undefined : (approvedUsers?.length ?? 0);
-  const pendingCount = pendingLoading ? undefined : (pendingUsers?.length ?? 0);
-  const postCount = postsLoading ? undefined : (posts?.length ?? 0);
-  const publishedCount = postsLoading
-    ? undefined
-    : (posts?.filter((p) => p.status === 'published' || p.publishedAt).length ?? 0);
-  const externalPending =
-    pipelineLoading || postRequestLoading
-      ? undefined
-      : (pipelinePending?.pending ?? 0) + (postRequestPending?.pending ?? 0);
-  const upcomingCount = upcomingLoading ? undefined : (upcoming?.length ?? 0);
-  const openHelpCount = helpLoading
-    ? undefined
-    : (helpQueries?.filter((q) => q.status !== 'resolved' && q.status !== 'closed').length ?? 0);
+  const approvedCount = summaryLoading ? undefined : summary?.students.approved;
+  const pendingCount = summaryLoading ? undefined : summary?.students.pendingApprovals;
+  const postCount = summaryLoading ? undefined : summary?.posts.total;
+  const publishedCount = summaryLoading ? undefined : summary?.posts.published;
+  const externalPending = summaryLoading ? undefined : summary?.external.pendingTotal;
+  const upcomingCount = summaryLoading ? undefined : summary?.upcoming;
+  const openHelpCount = summaryLoading ? undefined : summary?.userHelp.open;
   const featureCount = user?.features?.length ?? 0;
 
   const metaForLink = (metaKey: (typeof QUICK_LINKS)[number]['metaKey'], fallback: string) => {
@@ -183,7 +141,7 @@ export const SchoolAdminDashboard = () => {
               <span className="admin-analytics-stat__label">Pending signups</span>
               <i className="bi bi-person-plus admin-analytics-stat__icon" aria-hidden />
             </div>
-            <p className="admin-analytics-stat__value">{statValue(pendingLoading, pendingCount)}</p>
+            <p className="admin-analytics-stat__value">{statValue(summaryLoading, pendingCount)}</p>
             <p className="admin-analytics-stat__hint">Awaiting your approval</p>
           </div>
           <div className="admin-analytics-stat admin-analytics-stat--comments">
@@ -191,7 +149,7 @@ export const SchoolAdminDashboard = () => {
               <span className="admin-analytics-stat__label">Approved users</span>
               <i className="bi bi-people admin-analytics-stat__icon" aria-hidden />
             </div>
-            <p className="admin-analytics-stat__value">{statValue(approvedLoading, approvedCount)}</p>
+            <p className="admin-analytics-stat__value">{statValue(summaryLoading, approvedCount)}</p>
             <p className="admin-analytics-stat__hint">Students & parents</p>
           </div>
           <div className="admin-analytics-stat admin-analytics-stat--likes">
@@ -199,9 +157,9 @@ export const SchoolAdminDashboard = () => {
               <span className="admin-analytics-stat__label">School posts</span>
               <i className="bi bi-file-post admin-analytics-stat__icon" aria-hidden />
             </div>
-            <p className="admin-analytics-stat__value">{statValue(postsLoading, postCount)}</p>
+            <p className="admin-analytics-stat__value">{statValue(summaryLoading, postCount)}</p>
             <p className="admin-analytics-stat__hint">
-              {postsLoading ? '…' : `${publishedCount ?? 0} published`}
+              {summaryLoading ? '…' : `${publishedCount ?? 0} published`}
             </p>
           </div>
           <div className="admin-analytics-stat admin-analytics-stat--saved">
@@ -209,9 +167,7 @@ export const SchoolAdminDashboard = () => {
               <span className="admin-analytics-stat__label">External queue</span>
               <i className="bi bi-box-arrow-in-right admin-analytics-stat__icon" aria-hidden />
             </div>
-            <p className="admin-analytics-stat__value">
-              {statValue(pipelineLoading || postRequestLoading, externalPending)}
-            </p>
+            <p className="admin-analytics-stat__value">{statValue(summaryLoading, externalPending)}</p>
             <p className="admin-analytics-stat__hint">Pipeline & post requests</p>
           </div>
           <div className="admin-analytics-stat admin-analytics-stat--scope">
@@ -219,7 +175,7 @@ export const SchoolAdminDashboard = () => {
               <span className="admin-analytics-stat__label">Upcoming news</span>
               <i className="bi bi-calendar-event admin-analytics-stat__icon" aria-hidden />
             </div>
-            <p className="admin-analytics-stat__value">{statValue(upcomingLoading, upcomingCount)}</p>
+            <p className="admin-analytics-stat__value">{statValue(summaryLoading, upcomingCount)}</p>
             <p className="admin-analytics-stat__hint">Scheduled items</p>
           </div>
           <div className="admin-analytics-stat admin-analytics-stat--comments">
@@ -227,7 +183,7 @@ export const SchoolAdminDashboard = () => {
               <span className="admin-analytics-stat__label">Users help</span>
               <i className="bi bi-life-preserver admin-analytics-stat__icon" aria-hidden />
             </div>
-            <p className="admin-analytics-stat__value">{statValue(helpLoading, openHelpCount)}</p>
+            <p className="admin-analytics-stat__value">{statValue(summaryLoading, openHelpCount)}</p>
             <p className="admin-analytics-stat__hint">Open queries from the app</p>
           </div>
         </div>

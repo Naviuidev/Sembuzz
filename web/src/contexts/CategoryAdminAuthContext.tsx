@@ -1,5 +1,8 @@
 import { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import type { ReactNode } from 'react';
+import { clearPortalQueryCaches } from '../config/cacheInvalidation';
+import { portalQueryPrefixes } from '../config/adminQueryKeys';
+import { queryClient } from '../config/queryClient';
 import { categoryAdminAuthService } from '../services/category-admin-auth.service';
 import type { CategoryAdminUser } from '../services/category-admin-auth.service';
 
@@ -26,6 +29,7 @@ export const CategoryAdminAuthProvider = ({ children }: { children: ReactNode })
   const getMeSucceededRef = useRef(false);
 
   const logout = useCallback(() => {
+    clearPortalQueryCaches(queryClient, portalQueryPrefixes.categoryAdmin);
     localStorage.removeItem('category-admin-token');
     localStorage.removeItem('category-admin-login-at');
     setToken(null);

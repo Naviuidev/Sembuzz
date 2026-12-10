@@ -1,7 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
 import { ADMIN_PORTAL_ACCENTS } from '../constants/adminPortalTheme';
-import { schoolAdminExternalPipelineService } from '../services/school-admin-external-pipeline.service';
-import { schoolAdminExternalPostRequestsService } from '../services/school-admin-external-post-requests.service';
+import { useSchoolAdminExternalPendingCounts } from '../hooks/useSchoolAdminExternalPendingCounts';
 import { AdminSidebarNav, type AdminSidebarItem } from './AdminSidebarNav';
 
 const mainMenuItems: AdminSidebarItem[] = [
@@ -22,20 +20,7 @@ const settingsMenuItems: AdminSidebarItem[] = [
 ];
 
 export const SchoolAdminSidebar = () => {
-  const { data: pipelinePending } = useQuery({
-    queryKey: ['school-admin', 'external-pipeline', 'pending-count'],
-    queryFn: schoolAdminExternalPipelineService.pendingCount,
-    refetchInterval: 60_000,
-  });
-
-  const { data: postPending } = useQuery({
-    queryKey: ['school-admin', 'external-post-requests', 'pending-count'],
-    queryFn: schoolAdminExternalPostRequestsService.pendingCount,
-    refetchInterval: 60_000,
-  });
-
-  const externalPendingTotal =
-    (pipelinePending?.pending ?? 0) + (postPending?.pending ?? 0);
+  const { total: externalPendingTotal } = useSchoolAdminExternalPendingCounts();
 
   const items = mainMenuItems.map((item) =>
     item.path === '/school-admin/external-config' && externalPendingTotal > 0

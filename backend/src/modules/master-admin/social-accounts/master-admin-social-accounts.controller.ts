@@ -21,6 +21,7 @@ import { MasterAdminSocialAccountsService } from './master-admin-social-accounts
 import { CreateMasterAdminSocialAccountDto } from './dto/create-master-admin-social-account.dto';
 import { CreateMasterAdminSocialBulkDto } from './dto/create-master-admin-social-bulk.dto';
 import { UpdateMasterAdminSocialAccountDto } from './dto/update-master-admin-social-account.dto';
+import { PublicImageUploadService } from '../../../common/media/public-image-upload.service';
 
 const MAX_SIZE = 2 * 1024 * 1024;
 const ALLOWED_MIMES = [
@@ -43,7 +44,10 @@ function isAllowedFile(file: Express.Multer.File): boolean {
 @Controller('master-admin/social-accounts')
 @UseGuards(MasterAdminGuard)
 export class MasterAdminSocialAccountsController {
-  constructor(private readonly service: MasterAdminSocialAccountsService) {}
+  constructor(
+    private readonly service: MasterAdminSocialAccountsService,
+    private readonly publicImageUpload: PublicImageUploadService,
+  ) {}
 
   @Get()
   list(@Query('schoolId') schoolId: string) {
@@ -74,7 +78,9 @@ export class MasterAdminSocialAccountsController {
     if (!isAllowedFile(file)) {
       throw new BadRequestException('Allowed types: JPEG, PNG, GIF, WebP, SVG.');
     }
-    return { url: `/uploads/school-admin-club-icons/${file.filename}` };
+    return this.publicImageUpload.completeUpload(
+      `/uploads/school-admin-club-icons/${file.filename}`,
+    );
   }
 
   @Get(':id')

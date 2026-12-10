@@ -5,8 +5,13 @@ import { CreateSchoolDto } from '../dto/create-school.dto';
 import { UpdateSchoolDto } from '../dto/update-school.dto';
 import { EmailService } from './email.service';
 import { PlatformUserService } from '../../platform-user/platform-user.service';
+import { DeferredWorkService } from '../../../common/deferred-work/deferred-work.service';
+import { mapWithConcurrency } from '../../../common/async/bounded-concurrency';
+import { invalidateSchoolOverviewCache } from '../../master-admin/schools/school-overview-cache.registry';
 import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
+
+const FEATURE_LOOKUP_CONCURRENCY = 8;
 
 function isFiltersSchemaDbError(err: unknown): boolean {
   const message = err instanceof Error ? err.message : String(err);
@@ -20,6 +25,7 @@ export class SchoolsService {
     private featuresService: FeaturesService,
     private emailService: EmailService,
     private platformUserService: PlatformUserService,
+    private deferredWork: DeferredWorkService,
   ) {}
 
   /** Cast so generated delegate (adsAdmin) is accepted; run `npx prisma generate` so runtime client matches. */
@@ -155,15 +161,16 @@ export class SchoolsService {
       }
     }
 
-    // Validate features
-    const features = await Promise.all(
-      selectedFeatures.map(async (featureCode) => {
+    const features = await mapWithConcurrency(
+      selectedFeatures,
+      FEATURE_LOOKUP_CONCURRENCY,
+      async (featureCode) => {
         const feature = await this.featuresService.findByCode(featureCode);
         if (!feature) {
           throw new BadRequestException(`Feature with code ${featureCode} not found`);
         }
         return feature;
-      }),
+      },
     );
 
     // Generate ref number
@@ -330,12 +337,12 @@ export class SchoolsService {
     let emailSent = false;
     let emailError: string | null = null;
     if (!skipSchoolAdmin && adminEmail && result.tempPassword) {
-      try {
-        await this.emailService.sendOnboardingEmail(
+      const queued = this.deferredWork.enqueue('school_admin_onboarding_email', () =>
+        this.emailService.sendOnboardingEmail(
           adminEmail,
           schoolName,
           refNum,
-          result.tempPassword,
+          result.tempPassword!,
           {
             country,
             state: country === 'US' ? state : undefined,
@@ -343,30 +350,25 @@ export class SchoolsService {
             tenure,
             features: features.map((f) => f.name),
           },
-        );
-        emailSent = true;
-      } catch (error: any) {
-        console.error('[SchoolsService] Email sending failed, but school was created successfully:', error);
-        emailError = error.message || 'Unknown error';
-      }
+        ),
+      );
+      emailSent = queued;
+      if (!queued) emailError = 'Email queue is full; notify admin manually.';
     }
 
-    // If Ads Admin was created: send Ads Admin onboarding email
     let adsEmailSent = false;
     let adsEmailError: string | null = null;
     if (result.adsAdmin && result.adsTempPassword && adsAdminEmail) {
-      try {
-        await this.emailService.sendAdsAdminOnboardingEmail(
+      const queued = this.deferredWork.enqueue('ads_admin_onboarding_email', () =>
+        this.emailService.sendAdsAdminOnboardingEmail(
           adsAdminEmail.trim(),
           adsAdminName!,
           schoolName,
-          result.adsTempPassword,
-        );
-        adsEmailSent = true;
-      } catch (error: any) {
-        console.error('[SchoolsService] Ads Admin email sending failed:', error);
-        adsEmailError = error.message || 'Unknown error';
-      }
+          result.adsTempPassword!,
+        ),
+      );
+      adsEmailSent = queued;
+      if (!queued) adsEmailError = 'Email queue is full; notify ads admin manually.';
     }
 
     const credentials: Record<string, unknown> = {
@@ -408,6 +410,8 @@ export class SchoolsService {
       if (emailError) message += ` School Admin: ${emailError}.`;
       if (adsEmailError) message += ` Ads Admin: ${adsEmailError}.`;
     }
+
+    invalidateSchoolOverviewCache(result.school.id);
 
     return {
       school: {
@@ -854,6 +858,8 @@ export class SchoolsService {
       }
     }
 
+    invalidateSchoolOverviewCache(id);
+
     // Return updated school data after transaction completes
     return this.findOne(id);
   }
@@ -958,6 +964,7 @@ export class SchoolsService {
       );
     }
 
+    invalidateSchoolOverviewCache(id);
     return { message: 'School deleted successfully' };
   }
 

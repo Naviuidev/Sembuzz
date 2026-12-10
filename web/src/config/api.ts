@@ -102,9 +102,11 @@ api.interceptors.request.use((config) => {
 // Handle 401 errors (unauthorized)
 api.interceptors.response.use(
   (response) => {
-    console.log(`[API] Response: ${response.config.method?.toUpperCase()} ${response.config.url}`, {
-      status: response.status,
-    });
+    if (import.meta.env.DEV) {
+      console.log(`[API] Response: ${response.config.method?.toUpperCase()} ${response.config.url}`, {
+        status: response.status,
+      });
+    }
     return response;
   },
   (error) => {

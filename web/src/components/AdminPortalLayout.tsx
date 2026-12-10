@@ -1,4 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
+import { ensureBootstrapJs } from '../bootstrapClient';
+import '../styles/admin-dashboard.css';
 
 /** Shared dashboard chrome: light navbar + accent sidebar + scrollable main. */
 export function AdminPortalLayout({
@@ -11,6 +13,7 @@ export function AdminPortalLayout({
   children: ReactNode;
 }) {
   useEffect(() => {
+    ensureBootstrapJs();
     document.documentElement.classList.add('admin-portal-document');
     return () => document.documentElement.classList.remove('admin-portal-document');
   }, []);

@@ -21,6 +21,7 @@ import { CategoryAdminGuard } from '../guards/category-admin.guard';
 import { CategoryAdminBannerAdsService } from './banner-ads.service';
 import { CreateBannerAdDto } from './dto/create-banner-ad.dto';
 import { UpdateBannerAdDto } from './dto/update-banner-ad.dto';
+import { PublicImageUploadService } from '../../../common/media/public-image-upload.service';
 
 const MAX_SIZE = 5 * 1024 * 1024; // 5MB
 const ALLOWED_MIMES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
@@ -29,7 +30,10 @@ const BANNER_IMAGES_DIR = path.join(process.cwd(), 'uploads', 'category-admin-ba
 @Controller('category-admin/banner-ads')
 @UseGuards(CategoryAdminGuard)
 export class CategoryAdminBannerAdsController {
-  constructor(private readonly bannerAdsService: CategoryAdminBannerAdsService) {}
+  constructor(
+    private readonly bannerAdsService: CategoryAdminBannerAdsService,
+    private readonly publicImageUpload: PublicImageUploadService,
+  ) {}
 
   @Post('upload-image')
   @UseInterceptors(
@@ -54,9 +58,9 @@ export class CategoryAdminBannerAdsController {
     if (!ALLOWED_MIMES.includes(file.mimetype)) {
       throw new BadRequestException('Allowed types: JPEG, PNG, GIF, WebP');
     }
-    return {
-      url: `/uploads/category-admin-banner-ads/${file.filename}`,
-    };
+    return this.publicImageUpload.completeUpload(
+      `/uploads/category-admin-banner-ads/${file.filename}`,
+    );
   }
 
   @Post()

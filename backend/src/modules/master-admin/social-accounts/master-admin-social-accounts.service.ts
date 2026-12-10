@@ -3,6 +3,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { CreateSocialAccountDto } from '../../school-admin/social-accounts/dto/create-social-account.dto';
 import { CreateMasterAdminSocialAccountDto } from './dto/create-master-admin-social-account.dto';
 import { UpdateMasterAdminSocialAccountDto } from './dto/update-master-admin-social-account.dto';
+import { invalidateSchoolOverviewCache } from '../schools/school-overview-cache.registry';
 
 @Injectable()
 export class MasterAdminSocialAccountsService {
@@ -19,8 +20,8 @@ export class MasterAdminSocialAccountsService {
     return this.findOne(id, schoolId);
   }
 
-  create(dto: CreateMasterAdminSocialAccountDto) {
-    return this.prisma.schoolSocialAccount.create({
+  async create(dto: CreateMasterAdminSocialAccountDto) {
+    const row = await this.prisma.schoolSocialAccount.create({
       data: {
         schoolId: dto.schoolId,
         platformId: dto.platformId,
@@ -30,10 +31,12 @@ export class MasterAdminSocialAccountsService {
         link: dto.link,
       },
     });
+    invalidateSchoolOverviewCache(dto.schoolId);
+    return row;
   }
 
-  createMany(schoolId: string, dtos: CreateSocialAccountDto[]) {
-    return this.prisma.$transaction(
+  async createMany(schoolId: string, dtos: CreateSocialAccountDto[]) {
+    const rows = await this.prisma.$transaction(
       dtos.map((dto) =>
         this.prisma.schoolSocialAccount.create({
           data: {
@@ -47,10 +50,12 @@ export class MasterAdminSocialAccountsService {
         }),
       ),
     );
+    invalidateSchoolOverviewCache(schoolId);
+    return rows;
   }
 
-  update(id: string, dto: UpdateMasterAdminSocialAccountDto) {
-    return this.prisma.schoolSocialAccount.update({
+  async update(id: string, dto: UpdateMasterAdminSocialAccountDto) {
+    const row = await this.prisma.schoolSocialAccount.update({
       where: { id, schoolId: dto.schoolId },
       data: {
         ...(dto.pageName !== undefined && { pageName: dto.pageName }),
@@ -58,11 +63,14 @@ export class MasterAdminSocialAccountsService {
         ...(dto.link !== undefined && { link: dto.link }),
       },
     });
+    invalidateSchoolOverviewCache(dto.schoolId);
+    return row;
   }
 
   async remove(id: string, schoolId: string) {
     await this.findOne(id, schoolId);
     await this.prisma.schoolSocialAccount.delete({ where: { id, schoolId } });
+    invalidateSchoolOverviewCache(schoolId);
     return { success: true };
   }
 

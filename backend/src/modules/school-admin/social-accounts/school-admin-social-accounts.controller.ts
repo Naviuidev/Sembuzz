@@ -22,6 +22,7 @@ import { SchoolAdminGuard } from '../guards/school-admin.guard';
 import { SchoolAdminSocialAccountsService } from './school-admin-social-accounts.service';
 import { CreateSocialAccountDto } from './dto/create-social-account.dto';
 import { UpdateSocialAccountDto } from './dto/update-social-account.dto';
+import { PublicImageUploadService } from '../../../common/media/public-image-upload.service';
 
 const MAX_SIZE = 2 * 1024 * 1024; // 2MB
 const ALLOWED_MIMES = [
@@ -44,7 +45,10 @@ function isAllowedFile(file: Express.Multer.File): boolean {
 @Controller('school-admin/social-accounts')
 @UseGuards(SchoolAdminGuard)
 export class SchoolAdminSocialAccountsController {
-  constructor(private readonly service: SchoolAdminSocialAccountsService) {}
+  constructor(
+    private readonly service: SchoolAdminSocialAccountsService,
+    private readonly publicImageUpload: PublicImageUploadService,
+  ) {}
 
   @Post('upload-icon')
   @UseFilters(MulterExceptionFilter)
@@ -72,9 +76,9 @@ export class SchoolAdminSocialAccountsController {
         'Allowed types: JPEG, PNG, GIF, WebP, SVG. Your file may have an unexpected MIME type—try renaming to .svg or use a PNG.',
       );
     }
-    return {
-      url: `/uploads/school-admin-club-icons/${file.filename}`,
-    };
+    return this.publicImageUpload.completeUpload(
+      `/uploads/school-admin-club-icons/${file.filename}`,
+    );
   }
 
   @Get()

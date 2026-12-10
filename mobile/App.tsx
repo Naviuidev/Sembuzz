@@ -16,6 +16,9 @@ import { NATIVE_UI_TOUCH_RECOVERY } from './src/constants/appEvents';
 import { WELCOME_DISMISSED_KEY } from './src/constants/welcomeScreen';
 import { WelcomeScreen } from './src/screens/WelcomeScreen';
 import { appNavigationTheme } from './src/styles/appTheme';
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
+import { queryClient } from './src/config/queryClient';
+import { mobilePersistOptions } from './src/config/queryPersist';
 
 SplashScreen.preventAutoHideAsync().catch(() => {
   /* Splash may already be hidden in dev reloads. */
@@ -222,9 +225,11 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <AuthProvider>
-        <AppShell onWelcomeLayoutReady={onWelcomeLayoutReady} />
-      </AuthProvider>
+      <PersistQueryClientProvider client={queryClient} persistOptions={mobilePersistOptions}>
+        <AuthProvider>
+          <AppShell onWelcomeLayoutReady={onWelcomeLayoutReady} />
+        </AuthProvider>
+      </PersistQueryClientProvider>
     </SafeAreaProvider>
   );
 }

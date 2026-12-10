@@ -1,6 +1,7 @@
 import { useMemo, type CSSProperties } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { queryStaleTimes } from '../config/queryStaleTimes';
 import { MasterAdminLayout } from '../components/MasterAdminLayout';
 import { ADMIN_PORTAL_ACCENTS } from '../constants/adminPortalTheme';
 import { MASTER_ADMIN_SCHOOL_SECTIONS } from '../constants/masterAdminSchoolSections';
@@ -20,9 +21,15 @@ export const MasterAdminDashboard = () => {
   const panelStyle = { '--admin-accent': ADMIN_PORTAL_ACCENTS.master } as CSSProperties;
 
   const { data: summary, isLoading, isError } = useQuery({
-    queryKey: ['master-admin', 'dashboard', 'summary'],
+    queryKey: ['master-admin', 'dashboard', 'summary', user?.id, user?.role],
     queryFn: masterAdminDashboardService.getSummary,
-    staleTime: 60 * 1000,
+    staleTime: queryStaleTimes.adminDashboard,
+  });
+
+  const { data: recentSchools = [], isLoading: recentLoading } = useQuery({
+    queryKey: ['master-admin', 'dashboard', 'recent-schools', user?.id, user?.role],
+    queryFn: masterAdminDashboardService.getRecentSchools,
+    staleTime: queryStaleTimes.adminDashboard,
   });
 
   const toolLinks = useMemo(() => {
@@ -213,13 +220,13 @@ export const MasterAdminDashboard = () => {
           </Link>
         </div>
         <div className="admin-panel__body">
-          {isLoading ? (
+          {recentLoading ? (
             <p className="master-admin-detail-muted mb-0">Loading schools…</p>
-          ) : !summary?.recentSchools.length ? (
+          ) : !recentSchools.length ? (
             <p className="master-admin-detail-muted mb-0">No schools yet. Schools appear here when created in Super Admin.</p>
           ) : (
             <div className="row g-3 justify-content-center">
-              {summary.recentSchools.map((school) => {
+              {recentSchools.map((school) => {
                 const logoUrl = school.image ? imageSrc(school.image) : '';
                 return (
                   <div key={school.id} className="col-6 col-md-4 col-lg-3 d-flex justify-content-center">

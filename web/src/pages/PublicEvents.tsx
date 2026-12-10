@@ -1,7 +1,12 @@
-import { useState, useMemo, useEffect, useRef, useCallback, Fragment } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback, Fragment, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import {
+  PUBLIC_EVENTS_BULK_LIMIT,
+  PUBLIC_EVENTS_FEED_PAGE_SIZE,
+  type PublicApprovedEventsCursor,
+} from '../constants/publicFeed';
 import { Navbar } from '../components/Navbar';
 import { EventsBottomNav, type EventsBottomNavTab } from '../components/EventsBottomNav';
 import { EventsFeedSecondarySidebar } from '../components/EventsFeedSecondarySidebar';
@@ -33,11 +38,24 @@ import { FeedCalendarMonthGrid } from '../components/FeedCalendarMonthGrid';
 import { FeedCalendarPostTypePicker } from '../components/FeedCalendarPostTypePicker';
 import { PasswordInput } from '../components/PasswordInput';
 import { InshortsHomeFeed } from '../components/InshortsHomeFeed';
-import { ExternalPublicFeedPanel } from '../components/ExternalPublicFeedPanel';
-import { EventsSearchScreen } from '../components/EventsSearchScreen';
-import { StudentProfileHub } from '../components/StudentProfileHub';
-import { EventsAppsScreen } from '../components/EventsAppsScreen';
+import { PublicSectionFallback } from '../components/PublicSectionFallback';
 import { userExternalFeedService } from '../services/user-external-feed.service';
+
+const ExternalPublicFeedPanel = lazy(() =>
+  import('../components/ExternalPublicFeedPanel').then((m) => ({ default: m.ExternalPublicFeedPanel })),
+);
+const EventsSearchScreen = lazy(() =>
+  import('../components/EventsSearchScreen').then((m) => ({ default: m.EventsSearchScreen })),
+);
+const StudentProfileHub = lazy(() =>
+  import('../components/StudentProfileHub').then((m) => ({ default: m.StudentProfileHub })),
+);
+const EventsAppsScreen = lazy(() =>
+  import('../components/EventsAppsScreen').then((m) => ({ default: m.EventsAppsScreen })),
+);
+const UserForgotPasswordPanel = lazy(() =>
+  import('../components/UserForgotPasswordPanel').then((m) => ({ default: m.UserForgotPasswordPanel })),
+);
 
 type HomeFeedMode = 'mySchool' | 'external' | 'allSchools';
 import {
@@ -47,6 +65,7 @@ import {
 } from '../services/user-events.service';
 import { userAuthService } from '../services/user-auth.service';
 import { api } from '../config/api';
+import { queryStaleTimes } from '../config/queryStaleTimes';
 import { imageSrc } from '../utils/image';
 import { getApiErrorMessage } from '../utils/apiError';
 import { userHelpService } from '../services/user-help.service';
@@ -59,7 +78,6 @@ import {
   USER_DIRECT_CHATS_UNREAD_QUERY_KEY,
 } from '../services/user-direct-chats.service';
 import { USER_STUDENT_CHAT_GROUPS_UNREAD_QUERY_KEY, userStudentChatGroupsService } from '../services/user-student-chat-groups.service';
-import { UserForgotPasswordPanel } from '../components/UserForgotPasswordPanel';
 import { EventPostPublicContent } from '../components/EventPostPublicContent';
 import { resolveShowSchoolFilterUi } from '../constants/messagingFeatures';
 import { HomeFeedFilterRow } from '../components/HomeFeedFilterRow';
@@ -875,7 +893,10 @@ export const PublicEvents = () => {
 
   const { data: feedCalendarMarkerEvents = [] } = useQuery({
     queryKey: ['public', 'events', 'calendar-markers', 'sidebar', feedCalendarMarkerSchoolId ?? 'all'],
-    queryFn: () => publicEventsService.getApproved(feedCalendarMarkerSchoolId ?? undefined),
+    queryFn: () =>
+      publicEventsService.getApproved(feedCalendarMarkerSchoolId ?? undefined, undefined, undefined, undefined, undefined, {
+        limit: PUBLIC_EVENTS_BULK_LIMIT,
+      }),
     enabled: !!user && !!loggedInFeedPostTypeFilter,
   });
 
@@ -886,7 +907,10 @@ export const PublicEvents = () => {
 
   const { data: guestCalendarMarkerEvents = [] } = useQuery({
     queryKey: ['public', 'events', 'calendar-markers', 'guest-modal'],
-    queryFn: () => publicEventsService.getApproved(undefined),
+    queryFn: () =>
+      publicEventsService.getApproved(undefined, undefined, undefined, undefined, undefined, {
+        limit: PUBLIC_EVENTS_BULK_LIMIT,
+      }),
     enabled: calendarFilterOpen && calendarFilterStep === 'date' && !!calendarModalPostTypeDraft,
   });
 
@@ -910,6 +934,7 @@ export const PublicEvents = () => {
     queryKey: ['public', 'school-external-enabled', externalSchoolContextId ?? ''],
     queryFn: () => publicEventsService.getSchoolExternalEnabled(externalSchoolContextId!),
     enabled: bottomNavActive === 'home' && !!externalSchoolContextId,
+    staleTime: queryStaleTimes.schoolExternalEnabled,
   });
 
   useEffect(() => {
@@ -922,6 +947,7 @@ export const PublicEvents = () => {
     queryFn: () =>
       publicEventsService.getSchoolFilterSettings(filterSettingsSchoolId ?? ''),
     enabled: bottomNavActive === 'home' && (!!filterSettingsSchoolId || !user),
+    staleTime: queryStaleTimes.schoolFilterSettings,
   });
   const showSchoolFilterUi = useMemo(
     () =>
@@ -1026,7 +1052,15 @@ export const PublicEvents = () => {
   const effectiveFeedDateFilter = loggedInPostTypeDateFilterActive ? loggedInFeedDateFilter : null;
   const effectiveFeedDateMode = loggedInPostTypeDateFilterActive ? loggedInFeedPostTypeFilter : null;
 
-  const { data: events = [], isLoading: eventsLoading, isFetching: eventsFetching, error } = useQuery({
+  const {
+    data: eventsPages,
+    isLoading: eventsLoading,
+    isFetching: eventsFetching,
+    error,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useInfiniteQuery({
     queryKey: [
       'public',
       'events',
@@ -1036,16 +1070,27 @@ export const PublicEvents = () => {
       effectiveFeedDateFilter ?? '',
       effectiveFeedDateMode ?? '',
     ],
-    queryFn: () =>
+    initialPageParam: undefined as PublicApprovedEventsCursor | undefined,
+    queryFn: ({ pageParam }) =>
       publicEventsService.getApproved(
         effectiveSchoolId ?? undefined,
         effectiveSubCategoryIds?.length ? effectiveSubCategoryIds : undefined,
         effectiveFeedDateFilter ?? undefined,
         effectiveFeedDateFilter ? getFeedDateFilterTzOffsetMinutes() : undefined,
         effectiveFeedDateMode ?? undefined,
+        { limit: PUBLIC_EVENTS_FEED_PAGE_SIZE, cursor: pageParam },
       ),
+    getNextPageParam: (lastPage) => {
+      if (lastPage.length < PUBLIC_EVENTS_FEED_PAGE_SIZE) return undefined;
+      const last = lastPage[lastPage.length - 1];
+      if (!last?.updatedAt || !last.id) return undefined;
+      return { updatedAt: last.updatedAt, id: last.id };
+    },
     enabled: !upcomingDateFilter,
+    staleTime: queryStaleTimes.publicEventsFeed,
   });
+
+  const events = useMemo(() => eventsPages?.pages.flat() ?? [], [eventsPages]);
 
   /** Same as mobile EventsScreen tab: prefer logo from feed, else user.schoolImage. */
   const mySchoolTabLogoUrl = useMemo(() => {
@@ -1056,22 +1101,29 @@ export const PublicEvents = () => {
     return '';
   }, [events, user?.schoolId, user?.schoolImage]);
 
+  const homeFeedSecondaryReady = bottomNavActive === 'home' && !eventsLoading;
+
   const { data: activeBannerAds = [] } = useQuery({
     queryKey: ['public', 'banner-ads', effectiveSchoolId ?? 'all'],
     queryFn: () => publicEventsService.getActiveBannerAds(effectiveSchoolId ?? undefined),
-    enabled: bottomNavActive === 'home',
+    enabled: homeFeedSecondaryReady,
+    staleTime: queryStaleTimes.bannerAds,
   });
 
   const { data: activeSponsoredAds = [] } = useQuery({
     queryKey: ['public', 'sponsored-ads', effectiveSchoolId ?? 'all'],
     queryFn: () => publicEventsService.getActiveSponsoredAds(effectiveSchoolId ?? undefined),
-    enabled: bottomNavActive === 'home',
+    enabled: homeFeedSecondaryReady,
+    staleTime: queryStaleTimes.sponsoredAds,
   });
 
   // All events for search screen (optional school filter — uses searchScreenSchoolId only, not URL)
   const { data: allEventsForSearch = [], isLoading: searchEventsLoading, isFetching: searchEventsFetching } = useQuery({
     queryKey: ['public', 'events', 'approved', 'search', searchScreenSchoolId ?? 'all'],
-    queryFn: () => publicEventsService.getApproved(searchScreenSchoolId ?? undefined, undefined),
+    queryFn: () =>
+      publicEventsService.getApproved(searchScreenSchoolId ?? undefined, undefined, undefined, undefined, undefined, {
+        limit: PUBLIC_EVENTS_BULK_LIMIT,
+      }),
     enabled: bottomNavActive === 'search',
   });
 
@@ -1095,7 +1147,10 @@ export const PublicEvents = () => {
   // Recent news for settings screen
   const { data: settingsRecentEvents = [] } = useQuery({
     queryKey: ['public', 'events', 'approved', 'settings'],
-    queryFn: () => publicEventsService.getApproved(undefined, undefined),
+    queryFn: () =>
+      publicEventsService.getApproved(undefined, undefined, undefined, undefined, undefined, {
+        limit: PUBLIC_EVENTS_BULK_LIMIT,
+      }),
     enabled: bottomNavActive === 'settings',
   });
   const settingsRecentSorted = useMemo(
@@ -1107,7 +1162,7 @@ export const PublicEvents = () => {
   const { data: schoolSocialAccounts = [] } = useQuery({
     queryKey: ['user', 'school-social-accounts', user?.id ?? ''],
     queryFn: () => userSchoolSocialService.getForMySchool(),
-    enabled: !!user,
+    enabled: !!user && bottomNavActive === 'apps',
   });
 
   // Upcoming posts by date (when user selects a date from calendar and clicks OK)
@@ -1127,6 +1182,8 @@ export const PublicEvents = () => {
         undefined,
         upcomingDateFilter!,
         getFeedDateFilterTzOffsetMinutes(),
+        undefined,
+        { limit: PUBLIC_EVENTS_BULK_LIMIT },
       );
       return filterEventsByViewByDate(list, upcomingDateFilter!);
     },
@@ -1164,6 +1221,7 @@ export const PublicEvents = () => {
     queryKey: ['public', 'events', 'categories', user?.schoolId ?? ''],
     queryFn: () => publicEventsService.getCategoriesBySchool(user!.schoolId),
     enabled: showCategorySelection,
+    staleTime: queryStaleTimes.categoryTree,
   });
 
   // Categories for home content strip (category alphabet icons when logged in)
@@ -1171,12 +1229,14 @@ export const PublicEvents = () => {
     queryKey: ['public', 'events', 'categories', 'content', user?.schoolId ?? ''],
     queryFn: () => publicEventsService.getCategoriesBySchool(user!.schoolId),
     enabled: bottomNavActive === 'home' && showHomeCategories,
+    staleTime: queryStaleTimes.categoryTree,
   });
 
   const { data: externalCategories = [] } = useQuery({
     queryKey: ['public', 'events', 'external-categories'],
     queryFn: () => publicEventsService.getExternalCategories(),
-    enabled: bottomNavActive === 'home',
+    enabled: homeFeedSecondaryReady,
+    staleTime: queryStaleTimes.externalCategories,
   });
   const userSavedSubIds = user?.id ? getUserSubCategoryIds(user.id) : [];
   const homeContentCategories = useMemo(() => {
@@ -1292,6 +1352,7 @@ export const PublicEvents = () => {
     queryKey: USER_NOTIFICATIONS_UNREAD_QUERY_KEY,
     queryFn: () => userNotificationsService.getUnreadCount(),
     enabled: !!user,
+    staleTime: queryStaleTimes.sensitive.notificationsUnread,
     refetchInterval: 15_000,
   });
   const notifUnreadCount = unreadNotifData?.unreadCount ?? 0;
@@ -1893,6 +1954,7 @@ export const PublicEvents = () => {
       || calendarFilterOpen
       || (!!user && showAllSchoolsFeed && bottomNavActive === 'home')
       || (!user && bottomNavActive === 'home' && (showExternalHomeFeed || !schoolExternalEnabled)),
+    staleTime: queryStaleTimes.publicSchools,
   });
 
   const selectedGuestSchoolName = useMemo(() => {
@@ -2610,6 +2672,7 @@ export const PublicEvents = () => {
         )}
 
         {bottomNavActive === 'search' ? (
+          <Suspense fallback={<PublicSectionFallback label="Loading search…" />}>
           <EventsSearchScreen
             events={allEventsForSearch}
             eventsLoading={searchEventsLoading || searchEventsFetching}
@@ -2635,12 +2698,14 @@ export const PublicEvents = () => {
             externalCategories={searchExternalCategories}
             externalLoading={searchExternalPostsLoading}
           />
+          </Suspense>
         ) : bottomNavActive === 'settings' ? (
           authLoading ? (
             <div className="d-flex justify-content-center py-5">
               <div className="spinner-border text-secondary" role="status" aria-label="Loading account" />
                   </div>
           ) : (
+          <Suspense fallback={<PublicSectionFallback label="Loading profile…" />}>
           <StudentProfileHub
             user={user ? { name: user.name, email: user.email, schoolName: user.schoolName } : null}
             profilePicUrl={settingsProfilePicUrl}
@@ -2673,6 +2738,7 @@ export const PublicEvents = () => {
             }}
             onDeleteAccount={() => setShowDeleteAccountModal(true)}
           />
+          </Suspense>
           )
         ) : bottomNavActive === 'liked' ? (
           /* Liked news — same as Saved: list + full post detail when item selected */
@@ -2767,6 +2833,7 @@ export const PublicEvents = () => {
             )}
           </div>
         ) : bottomNavActive === 'apps' ? (
+          <Suspense fallback={<PublicSectionFallback label="Loading apps…" />}>
           <EventsAppsScreen
             animationKey={appsScreenKey}
             schoolName={user?.schoolName ?? null}
@@ -2779,6 +2846,7 @@ export const PublicEvents = () => {
               />
             }
           />
+          </Suspense>
         ) : (
           <div>
             <Fragment>
@@ -3837,11 +3905,13 @@ export const PublicEvents = () => {
             })()}
           </div>
         ) : bottomNavActive === 'home' && showExternalHomeFeed && user ? (
+          <Suspense fallback={<PublicSectionFallback label="Loading feed…" />}>
           <ExternalPublicFeedPanel
             signedIn
             onSignIn={openGuestLogin}
             onFeedSwipeDirection={(direction) => setBottomNavVisible(direction === 'down')}
           />
+          </Suspense>
         ) : isLoading ? (
           <div className="text-center py-5">
             <div className="spinner-border text-secondary" role="status" />
@@ -3896,7 +3966,9 @@ export const PublicEvents = () => {
         ) : bottomNavActive === 'home' ? (
           <div style={{ maxWidth: '600px', margin: '0 auto' }}>
             {showExternalHomeFeed && !user ? (
-              <ExternalPublicFeedPanel signedIn={false} onSignIn={openGuestLogin} />
+              <Suspense fallback={<PublicSectionFallback label="Loading feed…" />}>
+                <ExternalPublicFeedPanel signedIn={false} onSignIn={openGuestLogin} />
+              </Suspense>
             ) : null}
             <InshortsHomeFeed
               key={feedSort}
@@ -3933,6 +4005,18 @@ export const PublicEvents = () => {
                 }).catch(() => {});
               }}
             />
+            {hasNextPage ? (
+              <div className="text-center py-3">
+                <button
+                  type="button"
+                  className="admin-btn-secondary"
+                  disabled={isFetchingNextPage}
+                  onClick={() => void fetchNextPage()}
+                >
+                  {isFetchingNextPage ? 'Loading…' : 'Load more news'}
+                </button>
+              </div>
+            ) : null}
           </div>
         ) : (
           <div style={{ maxWidth: '600px', margin: '0 auto' }}>
@@ -4020,6 +4104,7 @@ export const PublicEvents = () => {
               Sembuzz
             </div>
             {settingsLoginView === 'forgot' ? (
+              <Suspense fallback={<PublicSectionFallback />}>
               <UserForgotPasswordPanel
                 compact
                 initialEmail={settingsLoginEmail}
@@ -4029,6 +4114,7 @@ export const PublicEvents = () => {
                   setSettingsLoginError(null);
                 }}
               />
+              </Suspense>
             ) : (
               <>
                 <h2 id="settings-login-title" className="text-center mb-4" style={{ fontSize: '1.15rem', fontWeight: 600, color: '#495057' }}>

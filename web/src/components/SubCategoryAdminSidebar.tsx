@@ -1,6 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
 import { ADMIN_PORTAL_ACCENTS } from '../constants/adminPortalTheme';
-import { subcategoryAdminExternalConfigService } from '../services/subcategory-admin-external-config.service';
+import { useSubCategoryAdminExternalPendingCounts } from '../hooks/useSubCategoryAdminExternalPendingCounts';
 import { AdminSidebarNav, type AdminSidebarItem } from './AdminSidebarNav';
 
 const menuItems: AdminSidebarItem[] = [
@@ -15,17 +14,7 @@ const menuItems: AdminSidebarItem[] = [
 ];
 
 export const SubCategoryAdminSidebar = () => {
-  const { data: linkPending } = useQuery({
-    queryKey: ['subcategory-admin', 'external-config', 'link-pending'],
-    queryFn: subcategoryAdminExternalConfigService.linkPendingCount,
-    refetchInterval: 60_000,
-  });
-  const { data: postPending } = useQuery({
-    queryKey: ['subcategory-admin', 'external-config', 'post-pending'],
-    queryFn: subcategoryAdminExternalConfigService.postPendingCount,
-    refetchInterval: 60_000,
-  });
-  const total = (linkPending?.pending ?? 0) + (postPending?.pending ?? 0);
+  const { total } = useSubCategoryAdminExternalPendingCounts();
   const items = menuItems.map((item) =>
     item.path === '/subcategory-admin/external-config' && total > 0
       ? { ...item, label: `External config (${total})` }

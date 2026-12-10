@@ -9,6 +9,7 @@ import {
   publicBlogsService,
   type PublishedBlogListItem,
 } from '../services/public-blogs.service';
+import { queryStaleTimes } from '../config/queryStaleTimes';
 import { imageSrc } from '../utils/image';
 
 function excerpt(text: string, max = 160): string {
@@ -61,6 +62,7 @@ export const PublicBlogs = () => {
         schoolId: schoolIdFromUrl,
         q: debouncedSearch || undefined,
       }),
+    staleTime: queryStaleTimes.publishedBlogs,
   });
 
   const { data: unreadNotifData } = useQuery({
@@ -68,6 +70,7 @@ export const PublicBlogs = () => {
     queryFn: () => userNotificationsService.getUnreadCount(),
     enabled: !!user,
     refetchInterval: 15_000,
+    staleTime: queryStaleTimes.sensitive.notificationsUnread,
   });
   const notifUnreadCount = unreadNotifData?.unreadCount ?? 0;
 

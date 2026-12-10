@@ -15,12 +15,15 @@ import {
   assertValidSchoolMasterAdminPortalAccess,
   parseSchoolMasterAdminPortalAccess,
 } from '../school-master-admin-portal-access.util';
+import { DeferredWorkService } from '../../../common/deferred-work/deferred-work.service';
+import { invalidateSchoolOverviewCache } from '../schools/school-overview-cache.registry';
 
 @Injectable()
 export class MasterAdminDeveloperLayerService {
   constructor(
     private prisma: PrismaService,
     private emailService: EmailService,
+    private deferredWork: DeferredWorkService,
   ) {}
 
   async listAdmins() {
@@ -107,20 +110,23 @@ export class MasterAdminDeveloperLayerService {
       },
     });
 
-    await this.emailService.sendSchoolMasterAdminOnboardingEmail({
-      adminEmail: email,
-      adminName: name,
-      schoolName: school.name,
-      schoolRefNum: school.refNum,
-      tempPassword,
-    });
+    const emailSent = this.deferredWork.enqueue('school_master_admin_onboarding_email', () =>
+      this.emailService.sendSchoolMasterAdminOnboardingEmail({
+        adminEmail: email,
+        adminName: name,
+        schoolName: school.name,
+        schoolRefNum: school.refNum,
+        tempPassword,
+      }),
+    );
+    invalidateSchoolOverviewCache(school.id);
 
     return {
       ...admin,
       allowedPortalSections: portalAccess.sections,
       allowedCategoryIds: portalAccess.categoryIds,
       allowedSubCategoryIds: portalAccess.subCategoryIds,
-      emailSent: true,
+      emailSent,
     };
   }
 
@@ -153,6 +159,8 @@ export class MasterAdminDeveloperLayerService {
       portalAccess.categoryIds,
       portalAccess.subCategoryIds,
     );
+
+    invalidateSchoolOverviewCache(existing.schoolId);
 
     const updated = await this.prisma.schoolMasterAdmin.update({
       where: { id: adminId },

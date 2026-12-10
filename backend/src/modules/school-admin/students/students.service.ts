@@ -1,4 +1,9 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { fetchOffsetList } from '../../../common/pagination/paginated-list.helper';
+import {
+  type OffsetPaginationQuery,
+  parseOffsetPagination,
+} from '../../../common/pagination/pagination.util';
 import { PrismaService } from '../../../prisma/prisma.service';
 
 @Injectable()
@@ -19,28 +24,48 @@ export class SchoolAdminStudentsService {
     createdAt: true,
   };
 
-  async findApprovedForSchool(schoolId: string) {
-    return this.prisma.user.findMany({
-      where: {
-        schoolId,
-        registrationMethod: 'gmail',
-        status: { in: ['active', 'banned'] },
-      },
-      select: this.userSelect,
-      orderBy: { createdAt: 'desc' },
-    });
+  async findApprovedForSchool(schoolId: string, query?: OffsetPaginationQuery) {
+    const pagination = parseOffsetPagination(query);
+    const where = {
+      schoolId,
+      registrationMethod: 'gmail',
+      status: { in: ['active', 'banned'] },
+    };
+    return fetchOffsetList(
+      pagination,
+      500,
+      (skip, take) =>
+        this.prisma.user.findMany({
+          where,
+          select: this.userSelect,
+          orderBy: { createdAt: 'desc' },
+          skip,
+          take,
+        }),
+      () => this.prisma.user.count({ where }),
+    );
   }
 
-  async findAutomatedForSchool(schoolId: string) {
-    return this.prisma.user.findMany({
-      where: {
-        schoolId,
-        registrationMethod: 'school_domain',
-        status: { in: ['active', 'banned'] },
-      },
-      select: this.userSelect,
-      orderBy: { createdAt: 'desc' },
-    });
+  async findAutomatedForSchool(schoolId: string, query?: OffsetPaginationQuery) {
+    const pagination = parseOffsetPagination(query);
+    const where = {
+      schoolId,
+      registrationMethod: 'school_domain',
+      status: { in: ['active', 'banned'] },
+    };
+    return fetchOffsetList(
+      pagination,
+      500,
+      (skip, take) =>
+        this.prisma.user.findMany({
+          where,
+          select: this.userSelect,
+          orderBy: { createdAt: 'desc' },
+          skip,
+          take,
+        }),
+      () => this.prisma.user.count({ where }),
+    );
   }
 
   async ban(userId: string, schoolId: string) {

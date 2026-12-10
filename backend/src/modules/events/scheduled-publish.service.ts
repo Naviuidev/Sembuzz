@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PushNotificationService } from '../push/push-notification.service';
+import { invalidateSchoolScopedServerCaches } from '../master-admin/schools/school-overview-cache.registry';
 import { EVENT_STATUS } from './event-publishing.constants';
 
 @Injectable()
@@ -50,6 +51,7 @@ export class ScheduledPublishService {
       take: 50,
     });
 
+    const touchedSchools = new Set<string>();
     for (const event of due) {
       const updated = await this.prisma.event.update({
         where: { id: event.id },
@@ -74,6 +76,11 @@ export class ScheduledPublishService {
         .catch((err) => {
           this.logger.error(`Push notify failed for scheduled event ${updated.id}`, err);
         });
+      touchedSchools.add(updated.schoolId);
+    }
+
+    for (const schoolId of touchedSchools) {
+      invalidateSchoolScopedServerCaches(schoolId);
     }
 
     if (due.length > 0) {

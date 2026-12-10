@@ -168,7 +168,9 @@ export default function SettingsScreen() {
   const fetchRecent = useCallback(async () => {
     setRecentLoading(true);
     try {
-      const list = await getApprovedEvents(undefined, undefined);
+      const list = await getApprovedEvents(undefined, undefined, undefined, undefined, undefined, {
+        limit: 500,
+      });
       const sorted = [...list].sort(
         (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
       );

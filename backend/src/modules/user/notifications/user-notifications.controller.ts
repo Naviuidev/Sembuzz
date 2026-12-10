@@ -44,8 +44,17 @@ export class UserNotificationsController {
 
   @Get('inbox')
   @UseGuards(UserGuard)
-  async getInbox(@Request() req: { user: { sub: string } }) {
-    return this.notifications.getInbox(req.user.sub);
+  async getInbox(
+    @Request() req: { user: { sub: string } },
+    @Query('limit') limit?: string,
+    @Query('cursorCreatedAt') cursorCreatedAt?: string,
+    @Query('cursorId') cursorId?: string,
+  ) {
+    return this.notifications.getInbox(req.user.sub, {
+      limit,
+      cursorCreatedAt,
+      cursorId,
+    });
   }
 
   @Get('unread-count')

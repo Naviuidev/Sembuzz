@@ -63,6 +63,7 @@ import {
   type SchoolFilterSettings,
 } from '../services/events';
 import { resolveShowSchoolFilterUi } from '../utils/filtersVisibility';
+import { PUBLIC_EVENTS_BULK_LIMIT, PUBLIC_EVENTS_FEED_PAGE_SIZE } from '../constants/publicFeed';
 import { parseImageUrls } from '../services/publicBlogs';
 import { getFrontendBaseUrl } from '../config/env';
 import type { MainTabParamList } from '../navigation/types';
@@ -97,6 +98,8 @@ import { userNotificationsService } from '../services/userNotifications';
 import { CATEGORY_PREFS_CHANGED, READY_FOR_PUSH_PERMISSION } from '../constants/appEvents';
 import { getSchools, type SchoolOption } from '../services/userAuth';
 import { authModalTheme } from '../styles/authModalTheme';
+import { queryClient } from '../config/queryClient';
+import { approvedEventsQueryKey } from '../utils/approvedEventsQueryKey';
 
 type EventsRoute = RouteProp<MainTabParamList, 'Events'>;
 type HomeFeedMode = 'mySchool' | 'external' | 'allSchools';
@@ -151,6 +154,8 @@ export default function EventsScreen() {
   const showExternalHomeFeed = homeFeedMode === 'external';
   const [schoolExternalEnabled, setSchoolExternalEnabled] = useState(false);
   const [events, setEvents] = useState<ApprovedEventPublic[]>([]);
+  const [feedHasMore, setFeedHasMore] = useState(false);
+  const [loadingMoreFeed, setLoadingMoreFeed] = useState(false);
   const [categories, setCategories] = useState<CategoryPublic[]>([]);
   const [categoriesLoading, setCategoriesLoading] = useState(false);
   const [selectedSubCategoryIds, setSelectedSubCategoryIds] = useState<string[]>([]);
@@ -397,6 +402,8 @@ export default function EventsScreen() {
         ? guestFeedPostTypeFilter
         : loggedInFeedPostTypeFilter
       : undefined;
+    const feedPaginated = !dateFilterActive && !upcomingDateFilter;
+    const fetchLimit = feedPaginated ? PUBLIC_EVENTS_FEED_PAGE_SIZE : PUBLIC_EVENTS_BULK_LIMIT;
     try {
       let list = await getApprovedEvents(
         school,
@@ -404,11 +411,23 @@ export default function EventsScreen() {
         dateFilter ?? undefined,
         dateFilter ? getFeedDateFilterTzOffsetMinutes() : undefined,
         dateMode ?? undefined,
+        { limit: fetchLimit },
       );
       if (dateFilter && dateMode) {
         list = filterEventsByViewByDate(list, dateFilter, dateMode);
       }
       setEvents(list);
+      queryClient.setQueryData(
+        approvedEventsQueryKey({
+          school: school ?? null,
+          subCategoryIds: subIds,
+          dateFilter: dateFilter ?? undefined,
+          dateMode: dateMode ?? undefined,
+          paginated: feedPaginated,
+        }),
+        list,
+      );
+      setFeedHasMore(feedPaginated && list.length >= PUBLIC_EVENTS_FEED_PAGE_SIZE);
       const ids = list.map((e) => e.id);
       if (ids.length === 0) {
         setInshortsEngagement({ likes: {}, commentCounts: {}, likedByMe: [], savedByMe: [] });
@@ -470,6 +489,84 @@ export default function EventsScreen() {
     upcomingDateFilter,
   ]);
 
+  const loadMoreFeed = useCallback(async () => {
+    if (!feedHasMore || loadingMoreFeed || upcomingDateFilter) return;
+    const last = events[events.length - 1];
+    if (!last?.updatedAt || !last.id) return;
+    const school = !user
+      ? guestSchoolId
+      : loggedInPostTypeDateFilterActive && loggedInCalendarSchoolId
+        ? loggedInCalendarSchoolId
+        : showAllSchools
+          ? allSchoolsFilterSchoolId
+          : schoolId ?? null;
+    const subIds = showCategories && selectedSubCategoryIds.length > 0 ? selectedSubCategoryIds : undefined;
+    setLoadingMoreFeed(true);
+    try {
+      const more = await getApprovedEvents(school, subIds, undefined, undefined, undefined, {
+        limit: PUBLIC_EVENTS_FEED_PAGE_SIZE,
+        cursor: { updatedAt: last.updatedAt, id: last.id },
+      });
+      if (more.length === 0) {
+        setFeedHasMore(false);
+        return;
+      }
+      setEvents((prev) => [...prev, ...more]);
+      setFeedHasMore(more.length >= PUBLIC_EVENTS_FEED_PAGE_SIZE);
+      const ids = more.map((e) => e.id);
+      void (async () => {
+        try {
+          const rPublic = await getEngagementCounts(ids);
+          if (!user) {
+            setInshortsEngagement((eng) => ({
+              likes: { ...eng.likes, ...rPublic.likes },
+              commentCounts: { ...eng.commentCounts, ...rPublic.commentCounts },
+              likedByMe: eng.likedByMe,
+              savedByMe: eng.savedByMe,
+            }));
+            return;
+          }
+          try {
+            const rUser = await userEventsService.getEngagement(ids);
+            setInshortsEngagement((eng) => ({
+              likes: { ...eng.likes, ...rPublic.likes, ...rUser.likes },
+              commentCounts: { ...eng.commentCounts, ...rPublic.commentCounts, ...rUser.commentCounts },
+              likedByMe: [...new Set([...eng.likedByMe, ...rUser.likedByMe])],
+              savedByMe: [...new Set([...eng.savedByMe, ...rUser.savedByMe])],
+            }));
+          } catch {
+            setInshortsEngagement((eng) => ({
+              likes: { ...eng.likes, ...rPublic.likes },
+              commentCounts: { ...eng.commentCounts, ...rPublic.commentCounts },
+              likedByMe: eng.likedByMe,
+              savedByMe: eng.savedByMe,
+            }));
+          }
+        } catch {
+          /* keep previous */
+        }
+      })();
+    } catch {
+      /* ignore — user can pull to refresh */
+    } finally {
+      setLoadingMoreFeed(false);
+    }
+  }, [
+    feedHasMore,
+    loadingMoreFeed,
+    upcomingDateFilter,
+    events,
+    user,
+    guestSchoolId,
+    loggedInPostTypeDateFilterActive,
+    loggedInCalendarSchoolId,
+    showAllSchools,
+    allSchoolsFilterSchoolId,
+    schoolId,
+    showCategories,
+    selectedSubCategoryIds,
+  ]);
+
   useEffect(() => {
     if (!(showCategories || showFirstLoginCategories) || !schoolId) {
       setCategories([]);
@@ -515,22 +612,23 @@ export default function EventsScreen() {
       const done = await getUserCategoryDone(user.id);
       if (cancelled) return;
       if (done === 'true' || done === 'skip') {
-        let ids = await getUserSubCategoryIds(user.id);
-        try {
-          const remote = await userNotificationsService.getSubcategories();
-          if (remote.subCategoryIds.length > 0) {
-            ids = remote.subCategoryIds;
-            await setUserSubCategoryIds(user.id, ids);
-          }
-        } catch {
-          /* offline */
-        }
+        const ids = await getUserSubCategoryIds(user.id);
         if (!cancelled) {
-          // Persisted prefs drive which category pills show (homeContentCategories), not the session filter UI.
           setPersistedPrefSubIds(ids);
           setSelectedSubCategoryIds([]);
+          setShowFirstLoginCategories(false);
+          setPrefsLoaded(true);
         }
-        setShowFirstLoginCategories(false);
+        void userNotificationsService
+          .getSubcategories()
+          .then(async (remote) => {
+            if (cancelled || remote.subCategoryIds.length === 0) return;
+            await setUserSubCategoryIds(user.id, remote.subCategoryIds);
+            if (!cancelled) setPersistedPrefSubIds(remote.subCategoryIds);
+          })
+          .catch(() => {
+            /* offline */
+          });
       } else if (done === null && user.schoolId) {
         setShowFirstLoginCategories(true);
         setCategoryModalSelectedIds([]);
@@ -630,11 +728,49 @@ export default function EventsScreen() {
   );
 
   useEffect(() => {
-    // Avoid double load on app reopen:
-    // wait for user preference hydration before first fetch for logged-in users.
     if (user?.id && !prefsLoaded) return;
-    setLoading(true);
-    fetchEvents().finally(() => setLoading(false));
+
+    const school = !user
+      ? guestSchoolId
+      : loggedInPostTypeDateFilterActive && loggedInCalendarSchoolId
+        ? loggedInCalendarSchoolId
+        : showAllSchools
+          ? allSchoolsFilterSchoolId
+          : schoolId ?? null;
+    const subIds = showCategories && selectedSubCategoryIds.length > 0 ? selectedSubCategoryIds : undefined;
+    const guestDateFilterActive =
+      !user && !upcomingDateFilter && guestFeedDateFilter && guestFeedPostTypeFilter;
+    const loggedInDateFilterActive =
+      !!user && !upcomingDateFilter && loggedInFeedDateFilter && loggedInFeedPostTypeFilter;
+    const dateFilterActive = guestDateFilterActive || loggedInDateFilterActive;
+    const dateFilter = dateFilterActive
+      ? guestDateFilterActive
+        ? guestFeedDateFilter
+        : loggedInFeedDateFilter
+      : undefined;
+    const dateMode = dateFilterActive
+      ? guestDateFilterActive
+        ? guestFeedPostTypeFilter
+        : loggedInFeedPostTypeFilter
+      : undefined;
+    const feedPaginated = !dateFilterActive && !upcomingDateFilter;
+
+    const cacheKey = approvedEventsQueryKey({
+      school,
+      subCategoryIds: subIds,
+      dateFilter: dateFilter ?? undefined,
+      dateMode: dateMode ?? undefined,
+      paginated: feedPaginated,
+    });
+    const cached = queryClient.getQueryData<ApprovedEventPublic[]>(cacheKey);
+    if (cached?.length) {
+      setEvents(cached);
+      setFeedHasMore(feedPaginated && cached.length >= PUBLIC_EVENTS_FEED_PAGE_SIZE);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+    void fetchEvents().finally(() => setLoading(false));
   }, [fetchEvents, user?.id, prefsLoaded]);
 
   useEffect(() => {
@@ -660,6 +796,8 @@ export default function EventsScreen() {
         undefined,
         upcomingDateFilter,
         getFeedDateFilterTzOffsetMinutes(),
+        undefined,
+        { limit: PUBLIC_EVENTS_BULK_LIMIT },
       ),
       getScheduledEvents(calendarFilterSchoolId),
     ])
@@ -813,7 +951,9 @@ export default function EventsScreen() {
       return;
     }
     setCalendarMarkersLoading(true);
-    getApprovedEvents(schoolForMarkers ?? undefined)
+    getApprovedEvents(schoolForMarkers ?? undefined, undefined, undefined, undefined, undefined, {
+      limit: PUBLIC_EVENTS_BULK_LIMIT,
+    })
       .then((list) => setCalendarMarkerEvents(Array.isArray(list) ? list : []))
       .catch(() => setCalendarMarkerEvents([]))
       .finally(() => setCalendarMarkersLoading(false));
@@ -940,6 +1080,8 @@ export default function EventsScreen() {
         undefined,
         upcomingDateFilter,
         getFeedDateFilterTzOffsetMinutes(),
+        undefined,
+        { limit: PUBLIC_EVENTS_BULK_LIMIT },
       ),
       getScheduledEvents(calendarFilterSchoolId),
     ])
@@ -1251,8 +1393,9 @@ export default function EventsScreen() {
   }, [effectiveSchoolId]);
 
   useEffect(() => {
-    loadAds();
-  }, [loadAds]);
+    if (loading) return;
+    void loadAds();
+  }, [loading, loadAds]);
 
   const feedItems = useMemo(
     (): PublicFeedItem[] =>
@@ -2158,21 +2301,40 @@ export default function EventsScreen() {
           }}
         >
           {feedPageHeight > 0 ? (
-            <InshortsPagedFeed
-              key={showAllSchools ? 'inshorts-all' : 'inshorts-my'}
-              feedItems={feedItems}
-              pageHeight={feedPageHeight}
-              alignTop
-              onRefresh={onRefresh}
-              refreshing={refreshing}
-              userId={user?.id ?? null}
-              getEventEngagement={getEventEngagement}
-              onLike={onInshortsLike}
-              onSave={onInshortsSave}
-              onCommentAdded={onInshortsCommentAdded}
-              onBannerClick={onBannerAdPress}
-              initialEventId={focusEventId}
-            />
+            <>
+              <InshortsPagedFeed
+                key={showAllSchools ? 'inshorts-all' : 'inshorts-my'}
+                feedItems={feedItems}
+                pageHeight={feedPageHeight}
+                alignTop
+                onRefresh={onRefresh}
+                refreshing={refreshing}
+                userId={user?.id ?? null}
+                getEventEngagement={getEventEngagement}
+                onLike={onInshortsLike}
+                onSave={onInshortsSave}
+                onCommentAdded={onInshortsCommentAdded}
+                onBannerClick={onBannerAdPress}
+                initialEventId={focusEventId}
+              />
+              {feedHasMore ? (
+                <View style={styles.loadMoreFeedWrap}>
+                  <TouchableOpacity
+                    style={styles.loadMoreFeedBtn}
+                    disabled={loadingMoreFeed}
+                    onPress={() => void loadMoreFeed()}
+                    accessibilityRole="button"
+                    accessibilityLabel="Load more news"
+                  >
+                    {loadingMoreFeed ? (
+                      <ActivityIndicator size="small" color="#1a1f2e" />
+                    ) : (
+                      <Text style={styles.loadMoreFeedText}>Load more news</Text>
+                    )}
+                  </TouchableOpacity>
+                </View>
+              ) : null}
+            </>
           ) : (
             <View style={styles.centered}>
               <ActivityIndicator size="large" color="#1a1f2e" />
@@ -4372,6 +4534,29 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     borderRadius: 12,
     overflow: 'hidden',
+  },
+  loadMoreFeedWrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 12,
+    alignItems: 'center',
+    zIndex: 20,
+  },
+  loadMoreFeedBtn: {
+    backgroundColor: 'rgba(255,255,255,0.96)',
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#dee2e6',
+    minWidth: 148,
+    alignItems: 'center',
+  },
+  loadMoreFeedText: {
+    color: '#1a1f2e',
+    fontSize: 14,
+    fontWeight: '600',
   },
   centered: {
     flex: 1,

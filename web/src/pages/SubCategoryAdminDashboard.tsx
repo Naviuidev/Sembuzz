@@ -4,7 +4,9 @@ import { useQuery } from '@tanstack/react-query';
 import { SubCategoryAdminLayout } from '../components/SubCategoryAdminLayout';
 import { useSubCategoryAdminAuth } from '../contexts/SubCategoryAdminAuthContext';
 import { ADMIN_PORTAL_ACCENTS } from '../constants/adminPortalTheme';
-import { subcategoryAdminEventsService } from '../services/subcategory-admin-events.service';
+import { protectedQueryKey } from '../config/protectedQueryKey';
+import { queryStaleTimes } from '../config/queryStaleTimes';
+import { subcategoryAdminDashboardService } from '../services/subcategory-admin-dashboard.service';
 import type { SubCategoryAdminUser } from '../services/subcategory-admin-auth.service';
 
 type CategoryRow = {
@@ -100,30 +102,19 @@ export const SubCategoryAdminDashboard = () => {
     [categoriesData],
   );
 
-  const { data: pendingEvents, isLoading: pendingLoading } = useQuery({
-    queryKey: ['subcategory-admin', 'events', 'pending', 'dashboard-count'],
-    queryFn: () => subcategoryAdminEventsService.getPending(),
-    enabled: !!token,
-    staleTime: 60 * 1000,
+  const { data: postStats, isLoading: statsLoading } = useQuery({
+    queryKey: protectedQueryKey.subCategoryAdmin.dashboardStats(
+      user?.schoolId ?? '',
+      user?.id ?? '',
+    ),
+    queryFn: subcategoryAdminDashboardService.getStats,
+    enabled: !!token && !!user?.schoolId && !!user?.id,
+    staleTime: queryStaleTimes.adminDashboard,
   });
 
-  const { data: revertedEvents, isLoading: revertedLoading } = useQuery({
-    queryKey: ['subcategory-admin', 'events', 'reverted', 'dashboard-count'],
-    queryFn: () => subcategoryAdminEventsService.getReverted(),
-    enabled: !!token,
-    staleTime: 60 * 1000,
-  });
-
-  const { data: approvedEvents, isLoading: approvedLoading } = useQuery({
-    queryKey: ['subcategory-admin', 'events', 'approved', 'dashboard-count'],
-    queryFn: () => subcategoryAdminEventsService.getApproved(),
-    enabled: !!token,
-    staleTime: 60 * 1000,
-  });
-
-  const pendingCount = pendingLoading ? undefined : (pendingEvents?.length ?? 0);
-  const revertedCount = revertedLoading ? undefined : (revertedEvents?.length ?? 0);
-  const approvedCount = approvedLoading ? undefined : (approvedEvents?.length ?? 0);
+  const pendingCount = statsLoading ? undefined : postStats?.pending;
+  const revertedCount = statsLoading ? undefined : postStats?.reverted;
+  const approvedCount = statsLoading ? undefined : postStats?.published;
 
   const metaForLink = (index: number) => {
     if (index === 0) return QUICK_LINKS[0].meta(pendingCount, revertedCount);
@@ -180,14 +171,14 @@ export const SubCategoryAdminDashboard = () => {
               <span className="admin-analytics-stat__label">Pending approval</span>
               <i className="bi bi-hourglass-split admin-analytics-stat__icon" aria-hidden />
             </div>
-            <p className="admin-analytics-stat__value">{pendingLoading ? '…' : pendingCount}</p>
+            <p className="admin-analytics-stat__value">{statsLoading ? '…' : pendingCount}</p>
           </div>
           <div className="admin-analytics-stat admin-analytics-stat--saved">
             <div className="admin-analytics-stat__top">
               <span className="admin-analytics-stat__label">Approved posts</span>
               <i className="bi bi-check2-circle admin-analytics-stat__icon" aria-hidden />
             </div>
-            <p className="admin-analytics-stat__value">{approvedLoading ? '…' : approvedCount}</p>
+            <p className="admin-analytics-stat__value">{statsLoading ? '…' : approvedCount}</p>
             {revertedCount !== undefined && revertedCount > 0 ? (
               <p className="admin-analytics-stat__hint">
                 {revertedCount} correction{revertedCount === 1 ? '' : 's'} to review

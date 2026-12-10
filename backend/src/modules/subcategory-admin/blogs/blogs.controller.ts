@@ -16,6 +16,7 @@ import * as fs from 'fs';
 import { SubCategoryAdminGuard } from '../guards/subcategory-admin.guard';
 import { SubCategoryAdminBlogsService } from './blogs.service';
 import { parseCreateBlogBody } from './dto/parse-create-blog-body';
+import { PublicImageUploadService } from '../../../common/media/public-image-upload.service';
 
 const MAX_SIZE = 10 * 1024 * 1024;
 const ALLOWED_MIMES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
@@ -24,7 +25,10 @@ const BLOG_IMAGES_DIR = path.join(process.cwd(), 'uploads', 'subcategory-admin-b
 @Controller('subcategory-admin/blogs')
 @UseGuards(SubCategoryAdminGuard)
 export class SubCategoryAdminBlogsController {
-  constructor(private readonly blogsService: SubCategoryAdminBlogsService) {}
+  constructor(
+    private readonly blogsService: SubCategoryAdminBlogsService,
+    private readonly publicImageUpload: PublicImageUploadService,
+  ) {}
 
   @Post('upload-image')
   @UseInterceptors(
@@ -49,9 +53,9 @@ export class SubCategoryAdminBlogsController {
     if (!ALLOWED_MIMES.includes(file.mimetype)) {
       throw new BadRequestException('Allowed types: JPEG, PNG, GIF, WebP');
     }
-    return {
-      url: `/uploads/subcategory-admin-blog-images/${file.filename}`,
-    };
+    return this.publicImageUpload.completeUpload(
+      `/uploads/subcategory-admin-blog-images/${file.filename}`,
+    );
   }
 
   @Post()

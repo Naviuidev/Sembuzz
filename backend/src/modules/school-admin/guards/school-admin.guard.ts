@@ -1,10 +1,14 @@
 import { Injectable, CanActivate, ExecutionContext, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Request } from 'express';
+import { JwtPrincipalEnrichmentService } from '../../../common/auth/jwt-principal-enrichment.service';
 
 @Injectable()
 export class SchoolAdminGuard implements CanActivate {
-  constructor(private jwtService: JwtService) {}
+  constructor(
+    private jwtService: JwtService,
+    private principalEnrichment: JwtPrincipalEnrichmentService,
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<Request>();
@@ -22,6 +26,7 @@ export class SchoolAdminGuard implements CanActivate {
         throw new UnauthorizedException('Invalid token role');
       }
 
+      await this.principalEnrichment.assertActiveSchoolAdmin(payload);
       request['user'] = payload;
       return true;
     } catch (error) {

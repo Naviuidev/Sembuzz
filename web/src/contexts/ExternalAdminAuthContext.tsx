@@ -1,4 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { clearPortalQueryCaches } from '../config/cacheInvalidation';
+import { portalQueryPrefixes } from '../config/adminQueryKeys';
+import { queryClient } from '../config/queryClient';
 import {
   externalAdminAuthService,
   type ExternalAdminUser,
@@ -28,6 +31,7 @@ export const ExternalAdminAuthProvider = ({ children }: { children: ReactNode })
   const [loading, setLoading] = useState(true);
 
   const logout = useCallback(() => {
+    clearPortalQueryCaches(queryClient, portalQueryPrefixes.externalAdmin);
     localStorage.removeItem('external-admin-token');
     setToken(null);
     setUser(null);

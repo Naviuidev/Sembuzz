@@ -22,6 +22,7 @@ import { CreateExternalCampaignRequestDto } from './dto/create-campaign-request.
 import { CreateExternalPostRequestDto } from './dto/create-post-request.dto';
 import { ExternalPostReplyDto } from './dto/post-reply.dto';
 import { ExternalAdminPostRequestsService } from './post-requests.service';
+import { PublicImageUploadService } from '../../../common/media/public-image-upload.service';
 
 const MAX_SIZE = 10 * 1024 * 1024;
 const ALLOWED_MIMES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
@@ -30,7 +31,10 @@ const IMAGES_DIR = path.join(process.cwd(), 'uploads', 'external-admin-event-ima
 @Controller('external-admin/post-requests')
 @UseGuards(ExternalAdminGuard)
 export class ExternalAdminPostRequestsController {
-  constructor(private readonly service: ExternalAdminPostRequestsService) {}
+  constructor(
+    private readonly service: ExternalAdminPostRequestsService,
+    private readonly publicImageUpload: PublicImageUploadService,
+  ) {}
 
   @Get('requests')
   list(@Request() req: { user: { sub: string } }) {
@@ -105,6 +109,8 @@ export class ExternalAdminPostRequestsController {
     if (!ALLOWED_MIMES.includes(file.mimetype)) {
       throw new BadRequestException('Allowed types: JPEG, PNG, GIF, WebP');
     }
-    return { url: `/uploads/external-admin-event-images/${file.filename}` };
+    return this.publicImageUpload.completeUpload(
+      `/uploads/external-admin-event-images/${file.filename}`,
+    );
   }
 }

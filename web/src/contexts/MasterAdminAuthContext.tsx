@@ -1,4 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { clearPortalQueryCaches } from '../config/cacheInvalidation';
+import { portalQueryPrefixes } from '../config/adminQueryKeys';
+import { queryClient } from '../config/queryClient';
 import {
   masterAdminAuthService,
   type MasterAdminUser,
@@ -26,6 +29,7 @@ export const MasterAdminAuthProvider = ({ children }: { children: ReactNode }) =
   const [loading, setLoading] = useState(true);
 
   const logout = useCallback(() => {
+    clearPortalQueryCaches(queryClient, portalQueryPrefixes.masterAdmin);
     localStorage.removeItem('master-admin-token');
     setToken(null);
     setUser(null);

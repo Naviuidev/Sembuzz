@@ -1,5 +1,10 @@
 import { Injectable, HttpException, HttpStatus, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import {
+  buildUpdatedAtIdCursorWhere,
+  type CursorLimitQuery,
+  parseCursorLimit,
+} from './common/pagination/pagination.util';
 import { PrismaService } from './prisma/prisma.service';
 
 @Injectable()
@@ -12,6 +17,7 @@ export class PublishedBlogsService {
     fromStr?: string,
     toStr?: string,
     subCategoryIdsCsv?: string,
+    cursorQuery?: CursorLimitQuery,
   ) {
     const subIds =
       typeof subCategoryIdsCsv === 'string' && subCategoryIdsCsv.trim()
@@ -69,12 +75,22 @@ export class PublishedBlogsService {
       subCategoryAdmin: { select: { id: true, name: true } },
     } as const;
 
+    const { take, cursorValid, cursorAt, cursorId } = parseCursorLimit(cursorQuery, {
+      defaultLimit: 100,
+      maxLimit: 200,
+    });
+    const listWhere: Prisma.BlogPostWhereInput = cursorValid
+      ? {
+          AND: [baseWhere, buildUpdatedAtIdCursorWhere(cursorAt!, cursorId!)],
+        }
+      : baseWhere;
+
     try {
       const rows = await this.prisma.blogPost.findMany({
-        where: baseWhere,
+        where: listWhere,
         select: selectFull,
-        orderBy: { updatedAt: 'desc' },
-        take: 200,
+        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+        take,
       });
       return rows.map((r) => ({
         ...r,
@@ -89,23 +105,21 @@ export class PublishedBlogsService {
         msg.includes('does not exist')
       ) {
         try {
+          const fallbackWhere: Prisma.BlogPostWhereInput = {
+            status: 'approved',
+            ...(sid ? { schoolId: sid } : {}),
+            ...(subIds.length ? { subCategoryId: { in: subIds } } : {}),
+            ...(term
+              ? {
+                  OR: [{ title: { contains: term } }, { content: { contains: term } }],
+                }
+              : {}),
+            ...(hasRange && fromD && toD ? { updatedAt: { gte: fromD, lte: toD } } : {}),
+          };
           const rows = await this.prisma.blogPost.findMany({
-            where: {
-              status: 'approved',
-              ...(sid ? { schoolId: sid } : {}),
-              ...(subIds.length ? { subCategoryId: { in: subIds } } : {}),
-              ...(term
-                ? {
-                    OR: [
-                      { title: { contains: term } },
-                      { content: { contains: term } },
-                    ],
-                  }
-                : {}),
-              ...(hasRange && fromD && toD
-                ? { updatedAt: { gte: fromD, lte: toD } }
-                : {}),
-            },
+            where: cursorValid
+              ? { AND: [fallbackWhere, buildUpdatedAtIdCursorWhere(cursorAt!, cursorId!)] }
+              : fallbackWhere,
             select: {
               id: true,
               title: true,
@@ -117,8 +131,8 @@ export class PublishedBlogsService {
               subCategory: { select: { id: true, name: true } },
               subCategoryAdmin: { select: { id: true, name: true } },
             },
-            orderBy: { updatedAt: 'desc' },
-            take: 200,
+            orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+            take,
           });
           return rows.map((r) => ({
             ...r,

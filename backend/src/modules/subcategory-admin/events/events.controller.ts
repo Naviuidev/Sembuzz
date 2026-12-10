@@ -19,6 +19,7 @@ import { EventsService, AnalyzeBannerResult } from './events.service';
 import { CreateEventDto } from './dto/create-event.dto';
 import { SubCategoryAdminBlogsService } from '../blogs/blogs.service';
 import { parseCreateBlogBody } from '../blogs/dto/parse-create-blog-body';
+import { PublicImageUploadService } from '../../../common/media/public-image-upload.service';
 
 const MAX_SIZE = 10 * 1024 * 1024; // 10MB
 const ALLOWED_MIMES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
@@ -31,6 +32,7 @@ export class EventsController {
   constructor(
     private readonly eventsService: EventsService,
     private readonly blogsService: SubCategoryAdminBlogsService,
+    private readonly publicImageUpload: PublicImageUploadService,
   ) {}
 
   @Post('analyze-banner')
@@ -94,9 +96,7 @@ export class EventsController {
       String(req.query?.dest || '') === 'blog';
     const sub = forBlog ? 'subcategory-admin-blog-images' : 'subcategory-admin-event-images';
     /** Path only — clients resolve with their API base (avoids localhost vs production mismatch in DB). */
-    return {
-      url: `/uploads/${sub}/${file.filename}`,
-    };
+    return this.publicImageUpload.completeUpload(`/uploads/${sub}/${file.filename}`);
   }
 
   /** Create blog (raw body — avoids ValidationPipe rejecting hero/contentBlocks). */

@@ -18,6 +18,7 @@ import { SubCategoryAdminGuard } from '../guards/subcategory-admin.guard';
 import { ClubGroupChatRequestsService } from '../../club-group-chat-requests/club-group-chat-requests.service';
 import { CreateClubGroupChatRequestDto } from '../../club-group-chat-requests/dto/create-club-group-chat-request.dto';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { PublicImageUploadService } from '../../../common/media/public-image-upload.service';
 
 const MAX_SIZE = 5 * 1024 * 1024;
 const ALLOWED_MIMES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
@@ -29,6 +30,7 @@ export class SubCategoryAdminClubGroupChatRequestsController {
   constructor(
     private readonly service: ClubGroupChatRequestsService,
     private readonly prisma: PrismaService,
+    private readonly publicImageUpload: PublicImageUploadService,
   ) {}
 
   private async schoolIdForAdmin(adminId: string) {
@@ -76,9 +78,9 @@ export class SubCategoryAdminClubGroupChatRequestsController {
     if (!ALLOWED_MIMES.includes(file.mimetype)) {
       throw new BadRequestException('Allowed types: JPEG, PNG, GIF, WebP');
     }
-    return {
-      url: `/uploads/subcategory-admin-group-chat-icons/${file.filename}`,
-    };
+    return this.publicImageUpload.completeUpload(
+      `/uploads/subcategory-admin-group-chat-icons/${file.filename}`,
+    );
   }
 
   @Post()

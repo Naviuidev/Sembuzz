@@ -1,4 +1,5 @@
-import { Controller, Get, Post, Param, UseGuards, Request } from '@nestjs/common';
+import { Controller, Get, Post, Param, Query, UseGuards, Request } from '@nestjs/common';
+import type { OffsetPaginationQuery } from '../../../common/pagination/pagination.util';
 import { SchoolAdminStudentsService } from './students.service';
 import { SchoolAdminGuard } from '../guards/school-admin.guard';
 
@@ -8,13 +9,19 @@ export class SchoolAdminStudentsController {
   constructor(private readonly studentsService: SchoolAdminStudentsService) {}
 
   @Get('approved')
-  async listApproved(@Request() req: { user: { schoolId: string } }) {
-    return this.studentsService.findApprovedForSchool(req.user.schoolId);
+  async listApproved(
+    @Request() req: { user: { schoolId: string } },   
+    @Query() query: OffsetPaginationQuery,
+  ) {
+    return this.studentsService.findApprovedForSchool(req.user.schoolId, query);
   }
 
   @Get('automated')
-  async listAutomated(@Request() req: { user: { schoolId: string } }) {
-    return this.studentsService.findAutomatedForSchool(req.user.schoolId);
+  async listAutomated(
+    @Request() req: { user: { schoolId: string } },
+    @Query() query: OffsetPaginationQuery,
+  ) {
+    return this.studentsService.findAutomatedForSchool(req.user.schoolId, query);
   }
 
   @Post(':id/ban')

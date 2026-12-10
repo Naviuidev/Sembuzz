@@ -85,8 +85,9 @@ Optional first Super Admin: `npm run seed:super-admin`
 ## 5. Backend: run with PM2
 
 ```bash
-cd /var/www/Sembuzz/backend
-pm2 start dist/main.js --name sembuzz-api
+mkdir -p /var/log/pm2
+cd /var/www/Sembuzz/backend && npm run build
+pm2 start /var/www/Sembuzz/deploy/pm2/ecosystem.config.cjs
 pm2 save
 pm2 startup
 ```
@@ -123,45 +124,19 @@ chown -R www-data:www-data /var/www/Sembuzz/frontend
 
 ## 8. Nginx: API + frontend config
 
-```bash
-nano /etc/nginx/sites-available/sembuzz.com
-```
-
-Paste:
-
-```nginx
-server {
-    listen 80;
-    server_name api.sembuzz.com;
-    client_max_body_size 50M;
-    location / {
-        proxy_pass http://127.0.0.1:3000;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-}
-server {
-    listen 80;
-    server_name sembuzz.com www.sembuzz.com;
-    root /var/www/Sembuzz/frontend;
-    index index.html;
-    location / {
-        try_files $uri $uri/ /index.html;
-    }
-}
-```
-
-Save, then:
+**Preferred (Phase 9):** use versioned templates in the repo — HTTPS, HTTP/2, gzip, asset caching, public uploads, rate limits.
 
 ```bash
-ln -sf /etc/nginx/sites-available/sembuzz.com /etc/nginx/sites-enabled/
-rm -f /etc/nginx/sites-enabled/default
-nginx -t
-systemctl reload nginx
+# Once: add inside http { } in /etc/nginx/nginx.conf:
+#   include /etc/nginx/snippets/sembuzz-rate-limit.conf;
+cd /var/www/Sembuzz
+sudo bash deploy/scripts/nginx-install.sh
+sudo nginx -t && sudo systemctl reload nginx
 ```
+
+Details: `deploy/nginx/README.md` and `docs/performance/VPS_NGINX_PM2_OPTIMIZATION.md`.
+
+Legacy minimal config (HTTP only) is superseded; use certbot after DNS (step 10) for TLS.
 
 ---
 

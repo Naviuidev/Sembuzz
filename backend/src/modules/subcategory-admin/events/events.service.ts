@@ -19,6 +19,7 @@ import {
   assertNoPendingEditForOriginal,
   isLivePostEditTarget,
 } from '../../events/event-edit-revision.util';
+import { invalidateSchoolScopedServerCaches } from '../../master-admin/schools/school-overview-cache.registry';
 
 export interface AnalyzeBannerResult {
   title: string;
@@ -88,7 +89,7 @@ export class EventsService {
     const eventLocation = normalizeEventLocation(dto.eventLocation);
     const actionButtons = serializeActionButtons(dto.actionButtons);
     try {
-      return await this.prisma.event.create({
+      const created = await this.prisma.event.create({
         data: {
           subCategoryAdminId,
           subCategoryId: lockedSubCategoryId,
@@ -112,6 +113,8 @@ export class EventsService {
           subCategory: { select: { id: true, name: true } },
         },
       });
+      invalidateSchoolScopedServerCaches(admin.schoolId);
+      return created;
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError) {
         if (e.code === 'P2003') {
@@ -125,6 +128,27 @@ export class EventsService {
       }
       throw e;
     }
+  }
+
+  async countDashboardPosts(subCategoryAdminId: string) {
+    const [pending, reverted, published] = await Promise.all([
+      this.prisma.event.count({
+        where: {
+          subCategoryAdminId,
+          status: { in: [EVENT_STATUS.PENDING, EVENT_STATUS.SCHEDULE_MISSED] },
+        },
+      }),
+      this.prisma.event.count({
+        where: { subCategoryAdminId, status: EVENT_STATUS.REVERTED },
+      }),
+      this.prisma.event.count({
+        where: {
+          subCategoryAdminId,
+          status: { in: [...EVENT_APPROVED_LIST_STATUSES] },
+        },
+      }),
+    ]);
+    return { pending, reverted, published };
   }
 
   async findPendingBySubCategoryAdmin(subCategoryAdminId: string) {

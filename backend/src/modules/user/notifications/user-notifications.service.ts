@@ -1,19 +1,40 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { randomUUID } from 'crypto';
+import {
+  buildDateFieldIdCursorWhere,
+  type CreatedAtCursorQuery,
+  parseCreatedAtCursorLimit,
+} from '../../../common/pagination/pagination.util';
 
 @Injectable()
 export class UserNotificationsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async getInbox(userId: string) {
+  async getInbox(userId: string, cursorQuery?: CreatedAtCursorQuery) {
     try {
       const inbox = (this.prisma as PrismaService & { userNotificationInbox: any }).userNotificationInbox;
       if (!inbox) return [];
+      const wantsCursor =
+        cursorQuery?.limit != null ||
+        (cursorQuery?.cursorCreatedAt != null && cursorQuery?.cursorId != null);
+      const { take, cursorValid, cursorAt, cursorId } = parseCreatedAtCursorLimit(
+        wantsCursor ? cursorQuery : { limit: '100' },
+        { defaultLimit: 100, maxLimit: 200 },
+      );
+      const baseWhere = { userId };
+      const listWhere = cursorValid
+        ? {
+            AND: [
+              baseWhere,
+              buildDateFieldIdCursorWhere('deliveredAt', cursorAt!, cursorId!),
+            ],
+          }
+        : baseWhere;
       const rows = await inbox.findMany({
-        where: { userId },
-        orderBy: { deliveredAt: 'desc' },
-        take: 500,
+        where: listWhere,
+        orderBy: [{ deliveredAt: 'desc' }, { id: 'desc' }],
+        take,
       });
       return this.enrichInboxRowsWithSchoolLogos(rows);
     } catch {

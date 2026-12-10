@@ -37,9 +37,9 @@ export default function LikedNewsScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      setLoading(true);
+      setLoading((prev) => (items.length === 0 ? true : prev));
       void load();
-    }, [load]),
+    }, [load, items.length]),
   );
 
   const onRefresh = () => {

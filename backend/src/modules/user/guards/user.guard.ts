@@ -6,10 +6,14 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Request } from 'express';
+import { JwtPrincipalEnrichmentService } from '../../../common/auth/jwt-principal-enrichment.service';
 
 @Injectable()
 export class UserGuard implements CanActivate {
-  constructor(private jwtService: JwtService) {}
+  constructor(
+    private jwtService: JwtService,
+    private principalEnrichment: JwtPrincipalEnrichmentService,
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<Request>();
@@ -24,6 +28,7 @@ export class UserGuard implements CanActivate {
       if (payload.role !== 'user') {
         throw new UnauthorizedException('Invalid token role');
       }
+      await this.principalEnrichment.assertActiveAppUser(payload);
       request['user'] = payload;
       return true;
     } catch {

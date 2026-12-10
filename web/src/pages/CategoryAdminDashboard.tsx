@@ -1,11 +1,12 @@
 import type { CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { queryStaleTimes } from '../config/queryStaleTimes';
 import { CategoryAdminLayout } from '../components/CategoryAdminLayout';
 import { useCategoryAdminAuth } from '../contexts/CategoryAdminAuthContext';
 import { ADMIN_PORTAL_ACCENTS } from '../constants/adminPortalTheme';
 import { categoryAdminCategoriesService } from '../services/category-admin-categories.service';
-import { categoryAdminEventsService } from '../services/category-admin-events.service';
+import { categoryAdminDashboardService } from '../services/category-admin-dashboard.service';
 import { subCategoryAdminsService, type SubCategoryAdmin } from '../services/subcategory-admins.service';
 
 function getSubCategoryNames(admin: SubCategoryAdmin): string[] {
@@ -70,7 +71,7 @@ export const CategoryAdminDashboard = () => {
       return primary ? [primary] : [];
     },
     enabled: !!user?.categoryId,
-    staleTime: 1 * 60 * 1000,
+    staleTime: queryStaleTimes.categoryTree,
     refetchOnWindowFocus: false,
     refetchOnMount: true,
   });
@@ -81,17 +82,17 @@ export const CategoryAdminDashboard = () => {
     enabled: !!token,
   });
 
-  const { data: pendingEvents, isLoading: pendingLoading } = useQuery({
-    queryKey: ['category-admin', 'events', 'pending', 'dashboard-count'],
-    queryFn: () => categoryAdminEventsService.getPending(),
+  const { data: dashboardStats, isLoading: pendingLoading } = useQuery({
+    queryKey: ['category-admin', 'dashboard', 'stats', user?.id],
+    queryFn: categoryAdminDashboardService.getStats,
     enabled: !!token,
-    staleTime: 60 * 1000,
+    staleTime: queryStaleTimes.adminDashboard,
   });
 
   const subcategoryCount = categories.reduce((sum, cat) => sum + (cat.subcategories?.length ?? 0), 0);
   const categoryCount = categories.length;
   const adminCount = adminsLoading ? undefined : subCategoryAdmins.length;
-  const pendingCount = pendingLoading ? undefined : (pendingEvents?.length ?? 0);
+  const pendingCount = pendingLoading ? undefined : dashboardStats?.pendingEvents;
 
   const metaForLink = (index: number) => {
     if (index === 0) return QUICK_LINKS[0].meta(pendingCount);

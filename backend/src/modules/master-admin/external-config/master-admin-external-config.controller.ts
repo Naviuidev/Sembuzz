@@ -25,6 +25,7 @@ import { CreateExternalOfferRequestDto } from '../../external-admin/post-request
 import { CreateExternalCampaignRequestDto } from '../../external-admin/post-requests/dto/create-campaign-request.dto';
 import { PublishMasterAdminExternalPostDto } from './dto/publish-external-post.dto';
 import { MasterAdminExternalConfigService, type ExternalContentKind } from './master-admin-external-config.service';
+import { PublicImageUploadService } from '../../../common/media/public-image-upload.service';
 
 const MAX_SIZE = 10 * 1024 * 1024;
 const ALLOWED_MIMES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
@@ -35,7 +36,10 @@ type MasterReq = { user: { sub: string } };
 @Controller('master-admin/external-config')
 @UseGuards(MasterAdminGuard)
 export class MasterAdminExternalConfigController {
-  constructor(private readonly service: MasterAdminExternalConfigService) {}
+  constructor(
+    private readonly service: MasterAdminExternalConfigService,
+    private readonly publicImageUpload: PublicImageUploadService,
+  ) {}
 
   @Get('schools')
   listSchoolsWithExternalActivity() {
@@ -91,7 +95,9 @@ export class MasterAdminExternalConfigController {
     if (!ALLOWED_MIMES.includes(file.mimetype)) {
       throw new BadRequestException('Allowed types: JPEG, PNG, GIF, WebP');
     }
-    return { url: `/uploads/external-admin-event-images/${file.filename}` };
+    return this.publicImageUpload.completeUpload(
+      `/uploads/external-admin-event-images/${file.filename}`,
+    );
   }
 
   @Get('pipeline/requests/pending-count')

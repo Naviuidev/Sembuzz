@@ -117,9 +117,11 @@ export default function SavedNewsScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      setLoading(true);
+      setLoading((prev) =>
+        savedEvents.length === 0 && savedExternal.length === 0 ? true : prev,
+      );
       void load();
-    }, [load]),
+    }, [load, savedEvents.length, savedExternal.length]),
   );
 
   const onRefresh = () => {

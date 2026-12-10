@@ -1,4 +1,5 @@
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import { DeferredWorkService } from '../../common/deferred-work/deferred-work.service';
 import { EmailService } from '../super-admin/schools/email.service';
 
 export interface ContactFormPayload {
@@ -12,7 +13,10 @@ export interface ContactFormPayload {
 
 @Injectable()
 export class ContactService {
-  constructor(private readonly emailService: EmailService) {}
+  constructor(
+    private readonly emailService: EmailService,
+    private readonly deferredWork: DeferredWorkService,
+  ) {}
 
   async submit(data: ContactFormPayload): Promise<void> {
     const { firstName, lastName, email, intent, message, query } = data;
@@ -32,13 +36,21 @@ export class ContactService {
     if (!emailRegex.test(email.trim())) {
       throw new HttpException({ message: 'Please provide a valid email address.' }, HttpStatus.BAD_REQUEST);
     }
-    await this.emailService.sendContactFormSubmission({
-      firstName: firstName.trim(),
-      lastName: lastName.trim(),
-      email: email.trim(),
-      intent: intent || '',
-      message: message.trim(),
-      query: query?.trim(),
-    });
+    const queued = this.deferredWork.enqueue('contact_form_email', () =>
+      this.emailService.sendContactFormSubmission({
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        email: email.trim(),
+        intent: intent || '',
+        message: message.trim(),
+        query: query?.trim(),
+      }),
+    );
+    if (!queued) {
+      throw new HttpException(
+        { message: 'Unable to queue your message right now. Please try again shortly.' },
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
   }
 }

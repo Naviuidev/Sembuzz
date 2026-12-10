@@ -1,5 +1,8 @@
 import { createContext, useContext, useState, useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
+import { clearPortalQueryCaches } from '../config/cacheInvalidation';
+import { portalQueryPrefixes } from '../config/adminQueryKeys';
+import { queryClient } from '../config/queryClient';
 import { authService } from '../services/auth.service';
 import type { User } from '../services/auth.service';
 
@@ -87,10 +90,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     } catch (error) {
       console.error('[AuthContext] Logout error:', error);
     } finally {
-      // Always clear local state, even if API call fails
+      clearPortalQueryCaches(queryClient, portalQueryPrefixes.superAdmin);
       setToken(null);
       setUser(null);
-      // Only remove super admin token, not other admin tokens
       localStorage.removeItem('token');
     }
   };

@@ -21,6 +21,7 @@ import { AdsAdminGuard } from '../guards/ads-admin.guard';
 import { AdsAdminBannerAdsService } from './banner-ads.service';
 import { CreateBannerAdDto } from './dto/create-banner-ad.dto';
 import { UpdateBannerAdDto } from './dto/update-banner-ad.dto';
+import { PublicImageUploadService } from '../../../common/media/public-image-upload.service';
 
 const MAX_SIZE = 5 * 1024 * 1024; // 5MB
 const ALLOWED_MIMES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
@@ -29,7 +30,10 @@ const BANNER_IMAGES_DIR = path.join(process.cwd(), 'uploads', 'ads-admin-banner-
 @Controller('ads-admin/banner-ads')
 @UseGuards(AdsAdminGuard)
 export class AdsAdminBannerAdsController {
-  constructor(private readonly bannerAdsService: AdsAdminBannerAdsService) {}
+  constructor(
+    private readonly bannerAdsService: AdsAdminBannerAdsService,
+    private readonly publicImageUpload: PublicImageUploadService,
+  ) {}
 
   @Post('upload-image')
   @UseInterceptors(
@@ -55,9 +59,9 @@ export class AdsAdminBannerAdsController {
       throw new BadRequestException('Allowed types: JPEG, PNG, GIF, WebP');
     }
     // Return relative path so frontend can resolve against its current API base (works for both local and production)
-    return {
-      url: `/uploads/ads-admin-banner-ads/${file.filename}`,
-    };
+    return this.publicImageUpload.completeUpload(
+      `/uploads/ads-admin-banner-ads/${file.filename}`,
+    );
   }
 
   @Post()

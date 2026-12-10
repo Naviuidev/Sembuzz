@@ -2,6 +2,7 @@ import { Injectable, ForbiddenException, NotFoundException } from '@nestjs/commo
 import { PrismaService } from '../../../prisma/prisma.service';
 import { UpdateEventDto } from './dto/update-event.dto';
 import { ApproveEventDto } from './dto/approve-event.dto';
+import { invalidateSchoolScopedServerCaches } from '../../master-admin/schools/school-overview-cache.registry';
 import { PushNotificationService } from '../../push/push-notification.service';
 import {
   EVENT_STATUS,
@@ -61,6 +62,17 @@ export class CategoryAdminEventsService {
     return event;
   }
 
+  async countPendingForCategoryAdmin(categoryAdminId: string): Promise<number> {
+    const categoryIds = await this.getCategoryAdminCategoryIds(categoryAdminId);
+    if (categoryIds.length === 0) return 0;
+    return this.prisma.event.count({
+      where: {
+        categoryId: { in: categoryIds },
+        status: { in: [...EVENT_PENDING_APPROVAL_STATUSES] },
+      },
+    });
+  }
+
   async findPendingForCategoryAdmin(categoryAdminId: string) {
     const categoryIds = await this.getCategoryAdminCategoryIds(categoryAdminId);
     if (categoryIds.length === 0) return [];
@@ -109,6 +121,7 @@ export class CategoryAdminEventsService {
       throw new ForbiddenException('Only published events can be deleted');
     }
     await this.prisma.event.delete({ where: { id: eventId } });
+    invalidateSchoolScopedServerCaches(event.schoolId);
     return { deleted: true };
   }
 
@@ -278,6 +291,7 @@ export class CategoryAdminEventsService {
           console.error('[CategoryAdminEvents] push notify failed', err);
         });
     }
+    invalidateSchoolScopedServerCaches(updated.schoolId);
     return updated;
   }
 }
