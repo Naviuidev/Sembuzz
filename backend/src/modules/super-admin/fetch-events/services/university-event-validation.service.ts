@@ -30,8 +30,10 @@ export class UniversityEventValidationService {
   }
 
   /**
-   * Hard gate before DB write: event **range** must overlap the sync calendar month in `win.timeZone`.
-   * Multi-month listings must set `endDate` so May appears inside a March–June range.
+   * Hard gate before DB write: event **range** must overlap the sync window
+   * (today → end of current month) in `win.timeZone`.
+   * Multi-day listings must set `endDate` when they span more than one day
+   * so past-start / future-end events are kept via overlap.
    */
   shouldPersist(ev: ExtractedEvent, win: UniversityIngestionWindow, seedUrl: string): { ok: boolean; reason?: string } {
     if (!ev.title || ev.title.trim().length < 3) return { ok: false, reason: 'title' };

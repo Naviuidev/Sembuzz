@@ -42,6 +42,11 @@ export const ADMIN_LOGIN_HERO_CONFIG: Record<
     heroSubtitle:
       'Operate across schools from one console — posts, ads, and school data when dedicated admins are not available.',
   },
+  dataFetch: {
+    heroGreeting: 'Hello, Data Fetch Admin! 👋',
+    heroSubtitle:
+      'Pull university event sources, run syncs, and keep the public university feed up to date.',
+  },
 };
 
 export type AdminLoginHeroVariant = keyof typeof ADMIN_LOGIN_HERO_CONFIG;

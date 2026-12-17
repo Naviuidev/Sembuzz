@@ -40,7 +40,7 @@ export class ScrapedSyncService {
     );
   }
 
-  /** Same policy as legacy university sync: current calendar month in configured TZ. */
+  /** Same policy as legacy university sync: today → end of current month in configured TZ. */
   private filterDraftsByIngestionMonth(drafts: RawNormalizedEventDraft[]) {
     const win = this.universityTz.getCurrentCalendarMonthWindow();
     const inMonth: RawNormalizedEventDraft[] = [];
@@ -143,7 +143,7 @@ export class ScrapedSyncService {
       })),
       validationHints: {
         note:
-          'Only events overlapping the current calendar month (same rule as /public/universities) are saved. Enable UNIVERSITY_PLAYWRIGHT=1 for Load more / JS calendars.',
+          'Only events overlapping today through end of the current month (same rule as /public/universities) are saved. Enable UNIVERSITY_PLAYWRIGHT=1 for Load more / JS calendars.',
       },
       outcome: {
         failed: Boolean(params.hardError),
@@ -365,7 +365,7 @@ export class ScrapedSyncService {
       ok: true,
       worker: 'inline',
       message:
-        `Sync: auto-detect Localist/UWM/JSON-LD, optional Playwright (UNIVERSITY_PLAYWRIGHT=1), save events in current month ${win.firstDayInclusive}–${win.lastDayInclusive} (${win.timeZone}).`,
+        `Sync: auto-detect Localist/UWM/JSON-LD, optional Playwright (UNIVERSITY_PLAYWRIGHT=1), save events today→month-end ${win.firstDayInclusive}–${win.lastDayInclusive} (${win.timeZone}).`,
     };
   }
 }

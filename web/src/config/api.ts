@@ -19,6 +19,7 @@ const TOKEN_KEYS = {
   ADS_ADMIN: 'ads-admin-token', // Ads Admin token
   EXTERNAL_ADMIN: 'external-admin-token', // External Admin token
   MASTER_ADMIN: 'master-admin-token', // Master Admin token
+  DATA_FETCH_ADMIN: 'data-fetch-admin-token',
   USER: 'user-token', // Public user (student/parent) token
 } as const;
 
@@ -58,6 +59,8 @@ api.interceptors.request.use((config) => {
   const isAdsAdminRoute = pathname === '/ads-admin' || pathname.startsWith('/ads-admin/');
   const isExternalAdminRoute = pathname === '/external-admin' || pathname.startsWith('/external-admin/');
   const isMasterAdminRoute = pathname === '/master-admin' || pathname.startsWith('/master-admin/');
+  const isDataFetchAdminRoute =
+    pathname === '/data-fetch-admin' || pathname.startsWith('/data-fetch-admin/');
 
   const isPublicEventsEngagement =
     pathname === '/events/engagement-counts' || pathname.startsWith('/events/engagement-counts?');
@@ -83,6 +86,8 @@ api.interceptors.request.use((config) => {
     token = localStorage.getItem(TOKEN_KEYS.EXTERNAL_ADMIN);
   } else if (isMasterAdminRoute) {
     token = localStorage.getItem(TOKEN_KEYS.MASTER_ADMIN);
+  } else if (isDataFetchAdminRoute) {
+    token = localStorage.getItem(TOKEN_KEYS.DATA_FETCH_ADMIN);
   } else {
     token = localStorage.getItem(TOKEN_KEYS.USER);
   }
@@ -136,6 +141,8 @@ api.interceptors.response.use(
     const isAdsAdminRoute = pathname === '/ads-admin' || pathname.startsWith('/ads-admin/');
     const isExternalAdminRoute = pathname === '/external-admin' || pathname.startsWith('/external-admin/');
     const isMasterAdminRoute = pathname === '/master-admin' || pathname.startsWith('/master-admin/');
+    const isDataFetchAdminRoute =
+      pathname === '/data-fetch-admin' || pathname.startsWith('/data-fetch-admin/');
 
     // Only clear token and redirect when the user is currently on that admin's section.
     // This avoids logging out when switching dashboards (e.g. Category Admin → back to Subcategory Admin).
@@ -148,6 +155,8 @@ api.interceptors.response.use(
       currentPath.startsWith('/external-admin') && currentPath !== '/external-admin/login';
     const onMasterAdmin =
       currentPath.startsWith('/master-admin') && currentPath !== '/master-admin/login';
+    const onDataFetchAdmin =
+      currentPath.startsWith('/data-fetch-admin') && currentPath !== '/data-fetch-admin/login';
 
     if (isSuperAdminRoute && onSuperAdmin) {
       localStorage.removeItem(TOKEN_KEYS.SUPER_ADMIN);
@@ -176,6 +185,9 @@ api.interceptors.response.use(
     } else if (isMasterAdminRoute && onMasterAdmin) {
       localStorage.removeItem(TOKEN_KEYS.MASTER_ADMIN);
       setTimeout(() => { window.location.href = '/master-admin/login'; }, 100);
+    } else if (isDataFetchAdminRoute && onDataFetchAdmin) {
+      localStorage.removeItem(TOKEN_KEYS.DATA_FETCH_ADMIN);
+      setTimeout(() => { window.location.href = '/data-fetch-admin/login'; }, 100);
     } else if (pathname.startsWith('/user/') && !currentPath.startsWith('/login') && !currentPath.startsWith('/register')) {
       // On public pages (e.g. /events), allow 401 for /user/ routes so guests can still view content; only redirect when on a user-specific page
       const onPublicEventsPage =

@@ -19,7 +19,7 @@ interface ListEventsParams {
   sourceId?: string;
   /** Calendar day YYYY-MM-DD in UNIVERSITY_EVENTS_TIMEZONE (default America/New_York) — filters stored startDate to that local day. */
   onDateUtc?: string;
-  /** If true: `startDate` from now through end of the **current calendar month** in UNIVERSITY_EVENTS_TIMEZONE. */
+  /** If true: events overlapping **today → end of current month** in UNIVERSITY_EVENTS_TIMEZONE. */
   upcoming?: boolean;
   latest?: boolean;
   trending?: boolean;
@@ -76,13 +76,27 @@ export class FetchEventsService {
     return { ...result, batchId, syncJobId };
   }
 
-  async addUrlSource(universityName: string, url: string) {
-    const cleanUrl = url?.trim();
+  async addUrlSource(input: {
+    universityName?: string;
+    location?: string;
+    officialWebsite?: string;
+    url?: string;
+  }) {
+    const cleanUrl = input.url?.trim();
     if (!cleanUrl || !/^https?:\/\//i.test(cleanUrl)) {
-      throw new BadRequestException('A valid http(s) URL is required');
+      throw new BadRequestException('A valid http(s) Events Calendar URL is required');
     }
-    const name = (universityName || '').trim() || this.hostnameFromUrl(cleanUrl);
-    const { sourceIds } = await this.ingestRows([{ universityName: name, url: cleanUrl }], null);
+    const name = (input.universityName || '').trim() || this.hostnameFromUrl(cleanUrl);
+    const location = (input.location || '').trim().slice(0, 255) || undefined;
+    const officialWebsite = (input.officialWebsite || '').trim();
+    const official =
+      officialWebsite && /^https?:\/\//i.test(officialWebsite)
+        ? officialWebsite.slice(0, 2048)
+        : undefined;
+    const { sourceIds } = await this.ingestRows(
+      [{ universityName: name, location, officialWebsite: official, url: cleanUrl }],
+      null,
+    );
     return { sourceId: sourceIds[0] };
   }
 
@@ -109,11 +123,19 @@ export class FetchEventsService {
         // upload’s batch would vanish from the UI (listBatches is derived from sources).
         const upserted = await this.prisma.universitySource.upsert({
           where: { url: row.url },
-          update: { universityName: row.universityName, isActive: true },
+          update: {
+            universityName: row.universityName,
+            location: row.location ?? null,
+            officialWebsite: row.officialWebsite ?? null,
+            // Do not flip isActive here — publish flow owns the public feed flag.
+          },
           create: {
             universityName: row.universityName,
+            location: row.location ?? null,
+            officialWebsite: row.officialWebsite ?? null,
             url: row.url,
             status: 'pending',
+            isActive: false,
             ...batchFields,
           },
         });
@@ -140,11 +162,14 @@ export class FetchEventsService {
     return sources.map((s) => ({
       id: s.id,
       universityName: s.universityName,
+      location: s.location,
+      officialWebsite: s.officialWebsite,
       url: s.url,
       status: s.status,
       lastSyncedAt: s.lastSyncedAt,
       lastError: s.lastError,
       totalEvents: s.totalEvents,
+      syncIntervalHours: s.syncIntervalHours,
       isActive: s.isActive,
       csvBatchId: s.csvBatchId,
       csvFileName: s.csvFileName,
@@ -329,8 +354,8 @@ export class FetchEventsService {
   }
 
   /**
-   * Same rules as university sync: **current calendar month** in UNIVERSITY_EVENTS_TIMEZONE.
-   * Exposed for public UI (calendar bounds, copy). `horizonDays` = number of days in that month.
+   * Same rules as university sync: **today → end of current month** in UNIVERSITY_EVENTS_TIMEZONE.
+   * Exposed for public UI (calendar bounds, copy). `horizonDays` = remaining days in that window.
    */
   private buildIngestionWindowUtc(now = new Date()) {
     const win = this.universityTz.getCurrentCalendarMonthWindow(now);
@@ -345,7 +370,7 @@ export class FetchEventsService {
     };
   }
 
-  /** Public "All" tab: current calendar month, including ranges that start before or end after the month. */
+  /** Public "All" tab: today → month-end, including ongoing multi-day ranges that started earlier. */
   private usesCurrentMonthListScope(params: ListEventsParams): boolean {
     return !params.upcoming && !params.latest && !params.trending && !params.onDateUtc?.trim();
   }
@@ -487,6 +512,54 @@ export class FetchEventsService {
     if (!exists) throw new NotFoundException('Source not found');
     await this.prisma.universitySource.delete({ where: { id: sourceId } });
     return { ok: true };
+  }
+
+  /** Persist per-source auto-sync cadence (hours). Allowed: 1, 6, 12, 24, or null to clear. */
+  async setSourceSyncInterval(sourceId: string, syncIntervalHours: number | null) {
+    const exists = await this.prisma.universitySource.findUnique({ where: { id: sourceId } });
+    if (!exists) throw new NotFoundException('Source not found');
+    const allowed = new Set([1, 6, 12, 24]);
+    let hours: number | null = null;
+    if (syncIntervalHours != null) {
+      const n = Math.floor(Number(syncIntervalHours));
+      if (!allowed.has(n)) {
+        throw new BadRequestException('syncIntervalHours must be 1, 6, 12, or 24');
+      }
+      hours = n;
+    }
+    const updated = await this.prisma.universitySource.update({
+      where: { id: sourceId },
+      data: { syncIntervalHours: hours },
+    });
+    return {
+      id: updated.id,
+      syncIntervalHours: updated.syncIntervalHours,
+      lastSyncedAt: updated.lastSyncedAt,
+    };
+  }
+
+  /** Mark university sources as live on the public /universities feed. */
+  async publishSourcesForPublic(sourceIds?: string[]) {
+    const ids = sourceIds?.map((id) => id.trim()).filter(Boolean);
+    const where: Prisma.UniversitySourceWhereInput = {
+      totalEvents: { gt: 0 },
+      ...(ids?.length ? { id: { in: ids } } : {}),
+    };
+    const updated = await this.prisma.universitySource.updateMany({
+      where,
+      data: { isActive: true, status: 'completed' },
+    });
+    const activeWithEvents = await this.prisma.universitySource.count({
+      where: { isActive: true, totalEvents: { gt: 0 } },
+    });
+    return {
+      publishedNow: updated.count,
+      activeSourcesOnFeed: activeWithEvents,
+      message:
+        updated.count > 0
+          ? 'Selected sources are active on the public university events feed.'
+          : 'No sources with fetched events matched publish criteria.',
+    };
   }
 
   async toggleSourceActive(sourceId: string, isActive: boolean) {

@@ -50,6 +50,9 @@ const EventsSearchScreen = lazy(() =>
 const StudentProfileHub = lazy(() =>
   import('../components/StudentProfileHub').then((m) => ({ default: m.StudentProfileHub })),
 );
+const LiveEventsPanel = lazy(() =>
+  import('../components/LiveEventsPanel').then((m) => ({ default: m.LiveEventsPanel })),
+);
 const EventsAppsScreen = lazy(() =>
   import('../components/EventsAppsScreen').then((m) => ({ default: m.EventsAppsScreen })),
 );
@@ -817,7 +820,9 @@ export const PublicEvents = () => {
   const [showNoNewsPopup, setShowNoNewsPopup] = useState(false);
   const [showRefreshHint, setShowRefreshHint] = useState(false);
   const location = useLocation();
-  const [bottomNavActive, setBottomNavActive] = useState<'search' | 'home' | 'settings' | 'apps' | 'help' | 'liked'>('home');
+  const [bottomNavActive, setBottomNavActive] = useState<
+    'search' | 'home' | 'settings' | 'apps' | 'help' | 'liked' | 'live-events'
+  >('home');
   const [bottomNavVisible, setBottomNavVisible] = useState(true);
   const [showHelpModal, setShowHelpModal] = useState(false);
   useEffect(() => {
@@ -1384,14 +1389,14 @@ export const PublicEvents = () => {
 
   const settingsActions = useMemo(
     (): Array<{
-      key: 'categories' | 'messages' | 'liked' | 'notifications' | 'saved' | 'help';
+      key: 'categories' | 'messages' | 'live-events' | 'liked' | 'notifications' | 'saved' | 'help';
       title: string;
       subtitle: string;
       icon: string;
       badge?: number;
     }> => {
       const items: Array<{
-        key: 'categories' | 'messages' | 'liked' | 'notifications' | 'saved' | 'help';
+        key: 'categories' | 'messages' | 'live-events' | 'liked' | 'notifications' | 'saved' | 'help';
         title: string;
         subtitle: string;
         icon: string;
@@ -1409,6 +1414,12 @@ export const PublicEvents = () => {
         subtitle: 'Chat with classmates and join group conversations.',
         icon: 'bi-chat-dots',
         badge: messagesUnreadCount,
+      },
+      {
+        key: 'live-events',
+        title: 'Live events',
+        subtitle: 'Published university calendars and event links.',
+        icon: 'bi-calendar2-event',
       },
       {
         key: 'liked',
@@ -1459,6 +1470,9 @@ export const PublicEvents = () => {
       case 'messages':
         if (user) openChat();
         else setShowSettingsLoginPopup(true);
+        return;
+      case 'live-events':
+        setBottomNavActive('live-events');
         return;
       case 'notifications':
         navigate('/notifications');
@@ -1536,6 +1550,7 @@ export const PublicEvents = () => {
     if (bottomNavActive === 'search') return 'search';
     if (bottomNavActive === 'home') return 'home';
     if (bottomNavActive === 'apps') return 'apps';
+    if (bottomNavActive === 'live-events') return 'live-events';
     if (
       bottomNavActive === 'settings' ||
       bottomNavActive === 'liked' ||
@@ -1557,6 +1572,7 @@ export const PublicEvents = () => {
     else if (tab === 'home') setBottomNavActive('home');
     else if (tab === 'settings') setBottomNavActive('settings');
     else if (tab === 'apps') setBottomNavActive('apps');
+    else if (tab === 'live-events') setBottomNavActive('live-events');
   };
 
   const { data: myHelpQueries = [] } = useQuery({
@@ -1613,8 +1629,10 @@ export const PublicEvents = () => {
     const fromState = (location.state as { bottomNav?: string })?.bottomNav;
     const fromQuery = searchParams.get('tab');
     const tab = fromState ?? fromQuery;
-    if (tab && ['search', 'home', 'settings', 'apps', 'help', 'liked'].includes(tab)) {
-      setBottomNavActive(tab as 'search' | 'home' | 'settings' | 'apps' | 'help' | 'liked');
+    if (tab && ['search', 'home', 'settings', 'apps', 'help', 'liked', 'live-events'].includes(tab)) {
+      setBottomNavActive(
+        tab as 'search' | 'home' | 'settings' | 'apps' | 'help' | 'liked' | 'live-events',
+      );
       if (fromQuery) {
         const next = new URLSearchParams(searchParams);
         next.delete('tab');
@@ -2320,7 +2338,7 @@ export const PublicEvents = () => {
         </div>
       )}
       <div
-        className={`container py-4 events-feed-container${bottomNavActive === 'home' ? ' events-feed-container--home' : ''}`}
+        className={`container py-4 events-feed-container${bottomNavActive === 'home' || bottomNavActive === 'live-events' ? ' events-feed-container--home' : ''}`}
         style={{
           backgroundColor:
             bottomNavActive === 'search' ||
@@ -2832,6 +2850,12 @@ export const PublicEvents = () => {
               </ul>
             )}
           </div>
+        ) : bottomNavActive === 'live-events' ? (
+          <Suspense fallback={<PublicSectionFallback label="Loading live events…" />}>
+            <div className="events-feed-primary">
+              <LiveEventsPanel onBack={() => setBottomNavActive('home')} />
+            </div>
+          </Suspense>
         ) : bottomNavActive === 'apps' ? (
           <Suspense fallback={<PublicSectionFallback label="Loading apps…" />}>
           <EventsAppsScreen

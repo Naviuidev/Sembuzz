@@ -5,6 +5,7 @@ import { createHash } from 'crypto';
 import { PrismaService } from '../../../../prisma/prisma.service';
 import { WebScraperService, type ScrapedPage } from './web-scraper.service';
 import { GptExtractorService, ExtractedEvent } from './gpt-extractor.service';
+import { toOpenAiUserError } from './openai-error.util';
 import { UniversityEventValidationService } from './university-event-validation.service';
 import { UniversityEventsTimezoneService, type UniversityIngestionWindow, universityEventRangeOverlapsWindow } from './university-events-timezone.service';
 import type { EventCandidate } from './event-candidate.types';
@@ -42,19 +43,31 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
-    const hours = Number(this.config.get('UNIVERSITY_SYNC_INTERVAL_HOURS')) || DEFAULT_INTERVAL_HOURS;
-    if (this.config.get('UNIVERSITY_SYNC_DISABLED') === '1' || hours <= 0) {
+    if (this.config.get('UNIVERSITY_SYNC_DISABLED') === '1') {
       this.logger.log('Background sync disabled');
       return;
     }
-    const intervalMs = hours * 60 * 60 * 1000;
+    // Tick often; each source only runs when its own syncIntervalHours is due.
+    const tickMinutes = Number(this.config.get('UNIVERSITY_SYNC_TICK_MINUTES'));
+    const minutes =
+      Number.isFinite(tickMinutes) && tickMinutes >= 1 ? Math.min(tickMinutes, 60) : 15;
+    const intervalMs = minutes * 60 * 1000;
     this.timer = setInterval(() => {
-      this.syncAllActiveSources().catch((e) =>
+      this.syncDueScheduledSources().catch((e) =>
         this.logger.error(`Scheduled sync failed: ${(e as Error).message}`),
       );
     }, intervalMs);
     if (typeof this.timer.unref === 'function') this.timer.unref();
-    this.logger.log(`Background university-event sync scheduled every ${hours}h`);
+    this.logger.log(
+      `Background university-event sync tick every ${minutes}m (per-source sync_interval_hours)`,
+    );
+    // Also honor legacy global interval for sources without a per-row timer.
+    const globalHours = Number(this.config.get('UNIVERSITY_SYNC_INTERVAL_HOURS'));
+    if (Number.isFinite(globalHours) && globalHours > 0) {
+      this.logger.log(
+        `Legacy UNIVERSITY_SYNC_INTERVAL_HOURS=${globalHours} applies only when syncIntervalHours is unset`,
+      );
+    }
   }
 
   onModuleDestroy() {
@@ -64,10 +77,54 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** Run all active sources with bounded parallelism (default 3; cap 12). */
+  /** Run sources whose Timer/cron interval is due (or legacy global interval). */
+  async syncDueScheduledSources(): Promise<SyncResult[]> {
+    const now = Date.now();
+    const legacyHours = Number(this.config.get('UNIVERSITY_SYNC_INTERVAL_HOURS'));
+    const useLegacy =
+      Number.isFinite(legacyHours) &&
+      legacyHours > 0 &&
+      this.config.get('UNIVERSITY_SYNC_LEGACY_GLOBAL') !== '0';
+
+    // Timer scheduling is independent of public publish (`isActive`).
+    const sources = await this.prisma.universitySource.findMany({
+      where: useLegacy ? {} : { syncIntervalHours: { not: null } },
+      orderBy: { lastSyncedAt: 'asc' },
+      select: {
+        id: true,
+        universityName: true,
+        lastSyncedAt: true,
+        syncIntervalHours: true,
+      },
+    });
+
+    const due = sources.filter((s) => {
+      const hours = s.syncIntervalHours ?? (useLegacy ? Math.floor(legacyHours) : null);
+      if (hours == null || hours <= 0) return false;
+      if (!s.lastSyncedAt) return true;
+      return now - s.lastSyncedAt.getTime() >= hours * 60 * 60 * 1000;
+    });
+
+    if (due.length === 0) {
+      this.logger.debug('Scheduled sync tick: no due sources');
+      return [];
+    }
+
+    this.logger.log(
+      `Scheduled sync tick: ${due.length} due source(s) — ${due.map((s) => s.universityName).join(', ')}`,
+    );
+    const rawParallel = Number(this.config.get('UNIVERSITY_SYNC_MAX_PARALLEL'));
+    const maxParallel =
+      Number.isFinite(rawParallel) && rawParallel >= 1 ? Math.min(rawParallel, 12) : 3;
+    return this.runWithConcurrency(
+      due.map((s) => () => this.syncSource(s.id)),
+      maxParallel,
+    );
+  }
+
+  /** Run all sources with bounded parallelism (default 3; cap 12). Publish flag does not block sync. */
   async syncAllActiveSources(): Promise<SyncResult[]> {
     const sources = await this.prisma.universitySource.findMany({
-      where: { isActive: true },
       orderBy: { lastSyncedAt: 'asc' },
     });
     const rawParallel = Number(this.config.get('UNIVERSITY_SYNC_MAX_PARALLEL'));
@@ -113,17 +170,17 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
       }));
 
       const rawChunk = Number(this.config.get('UNIVERSITY_GPT_CHUNK_CHARS'));
+      // Smaller chunks → shorter GPT JSON → fewer truncated (unterminated string) responses.
       const chunkChars =
-        Number.isFinite(rawChunk) && rawChunk > 2000 ? Math.min(rawChunk, 48_000) : 12_000;
+        Number.isFinite(rawChunk) && rawChunk > 2000 ? Math.min(rawChunk, 48_000) : 7_500;
       const rawPageCap = Number(this.config.get('UNIVERSITY_GPT_PAGE_TEXT_MAX'));
       const pageTextCap =
-        Number.isFinite(rawPageCap) && rawPageCap > 2000 ? Math.min(rawPageCap, 48_000) : 28_000;
+        Number.isFinite(rawPageCap) && rawPageCap > 2000 ? Math.min(rawPageCap, 48_000) : 14_000;
 
-      const { forGpt: pagesForGpt, skippedPages } = await this.filterPagesForIncrementalGpt(
-        sourceId,
-        pages,
-        pageMeta,
-      );
+      const incremental = await this.filterPagesForIncrementalGpt(sourceId, pages, pageMeta);
+      const forceExtract = source.totalEvents === 0;
+      const pagesForGpt = forceExtract ? pages : incremental.forGpt;
+      const skippedPages = forceExtract ? 0 : incremental.skippedPages;
 
       const chunks = this.buildGptChunks(pagesForGpt, chunkChars, pageTextCap);
       const parserCandidates = this.dedupeParserCandidates(
@@ -213,7 +270,7 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
       const mergedEvents = this.gpt.filterExtractedByIngestionWindow(mergedDeduped, persistWin);
       if (mergedEvents.length < mergedDeduped.length) {
         this.logger.log(
-          `Sync ${source.universityName}: current-month overlap filter dropped ${mergedDeduped.length - mergedEvents.length} extracted row(s) (no overlap with ${persistWin.firstDayInclusive}…${persistWin.lastDayInclusive} ${persistWin.timeZone})`,
+          `Sync ${source.universityName}: window overlap filter dropped ${mergedDeduped.length - mergedEvents.length} extracted row(s) (no overlap with ${persistWin.firstDayInclusive}…${persistWin.lastDayInclusive} ${persistWin.timeZone})`,
         );
       }
 
@@ -251,7 +308,7 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
       }
       if (archivedCount > 0) {
         this.logger.log(
-          `Sync ${source.universityName}: archived ${archivedCount} active row(s) with no overlap on current month (${persistWin.firstDayInclusive}…${persistWin.lastDayInclusive} ${persistWin.timeZone})`,
+          `Sync ${source.universityName}: archived ${archivedCount} active row(s) outside window (${persistWin.firstDayInclusive}…${persistWin.lastDayInclusive} ${persistWin.timeZone})`,
         );
       }
 
@@ -287,7 +344,7 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
       );
       return { sourceId, status: 'completed', eventsAdded: added, eventsUpdated: updated, eventsSkipped: skipped };
     } catch (e) {
-      const message = (e as Error).message || 'sync failed';
+      const message = toOpenAiUserError(e).message || 'sync failed';
       this.logger.error(`Sync failed for ${source.universityName}: ${message}`);
       await this.prisma.universityEventSyncRun.update({
         where: { id: run.id },

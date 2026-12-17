@@ -42,8 +42,11 @@ export class FetchEventsController {
   }
 
   @Post('upload-url')
-  async uploadUrl(@Body() body: { url?: string; universityName?: string }) {
-    return this.service.addUrlSource(body.universityName || '', body.url || '');
+  async uploadUrl(
+    @Body()
+    body: { url?: string; universityName?: string; location?: string; officialWebsite?: string },
+  ) {
+    return this.service.addUrlSource(body);
   }
 
   // -------- Sync --------

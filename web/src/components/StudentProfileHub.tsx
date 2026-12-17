@@ -4,7 +4,7 @@ import type { ApprovedEventPublic } from '../services/public-events.service';
 import { imageSrc } from '../utils/image';
 
 export type ProfileSettingsAction = {
-  key: 'categories' | 'messages' | 'liked' | 'notifications' | 'saved' | 'help';
+  key: 'categories' | 'messages' | 'live-events' | 'liked' | 'notifications' | 'saved' | 'help';
   title: string;
   subtitle: string;
   icon: string;

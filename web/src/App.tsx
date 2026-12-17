@@ -9,6 +9,7 @@ import { SubCategoryAdminAuthProvider } from './contexts/SubCategoryAdminAuthCon
 import { AdsAdminAuthProvider } from './contexts/AdsAdminAuthContext';
 import { ExternalAdminAuthProvider } from './contexts/ExternalAdminAuthContext';
 import { MasterAdminAuthProvider } from './contexts/MasterAdminAuthContext';
+import { DataFetchAdminAuthProvider } from './contexts/DataFetchAdminAuthContext';
 import { UserAuthProvider } from './contexts/UserAuthContext';
 import { ChatPopupProvider } from './contexts/ChatPopupContext';
 import { StudentChatGroupsWidget } from './components/StudentChatGroupsWidget';
@@ -25,6 +26,7 @@ const SubCategoryAdminRoutes = lazy(() => import('./routes/SubCategoryAdminRoute
 const AdsAdminRoutes = lazy(() => import('./routes/AdsAdminRoutes'));
 const ExternalAdminRoutes = lazy(() => import('./routes/ExternalAdminRoutes'));
 const MasterAdminRoutes = lazy(() => import('./routes/MasterAdminRoutes'));
+const DataFetchAdminRoutes = lazy(() => import('./routes/DataFetchAdminRoutes'));
 
 /** Mount only the auth context for the active portal — avoids admin /me calls on public `/`. */
 function RouteScopedAuthProviders({ children }: { children: ReactNode }) {
@@ -32,6 +34,9 @@ function RouteScopedAuthProviders({ children }: { children: ReactNode }) {
 
   let tree = children;
 
+  if (pathname.startsWith('/data-fetch-admin')) {
+    tree = <DataFetchAdminAuthProvider>{tree}</DataFetchAdminAuthProvider>;
+  }
   if (pathname.startsWith('/master-admin')) {
     tree = <MasterAdminAuthProvider>{tree}</MasterAdminAuthProvider>;
   }
@@ -150,6 +155,14 @@ const AppRoutes = () => {
         element={
           <Suspense fallback={<PortalRouteFallback />}>
             <MasterAdminRoutes />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/data-fetch-admin/*"
+        element={
+          <Suspense fallback={<PortalRouteFallback />}>
+            <DataFetchAdminRoutes />
           </Suspense>
         }
       />

@@ -376,16 +376,18 @@
   z-index: 1210;
   background: rgba(0, 0, 0, 0.45);
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: center;
+  padding: 1.75rem;
 }
 
 .event-post-in-app-sheet {
   width: 100%;
   max-width: 640px;
-  max-height: 92vh;
+  max-height: min(85vh, calc(100vh - 3.5rem));
   background: #fff;
-  border-radius: 16px 16px 0 0;
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
   display: flex;
   flex-direction: column;
   overflow: hidden;

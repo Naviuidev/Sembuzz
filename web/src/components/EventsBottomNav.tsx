@@ -2,8 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useUserAuth } from '../contexts/UserAuthContext';
 import { imageSrc } from '../utils/image';
 
-/** Matches mobile bottom tabs: Search, Home, Settings, Apps, Chat. */
-export type EventsBottomNavTab = 'search' | 'home' | 'settings' | 'apps' | 'chat';
+/** Matches mobile bottom tabs: Search, Home, Settings, Apps, Chat, Live events. */
+export type EventsBottomNavTab = 'search' | 'home' | 'settings' | 'apps' | 'chat' | 'live-events';
 
 type EventsBottomNavProps = {
   activeTab: EventsBottomNavTab;
@@ -22,6 +22,7 @@ const TAB_META: { tab: EventsBottomNavTab; label: string; icon: string; iconActi
   { tab: 'settings', label: 'Profile', icon: 'bi-person', iconActive: 'bi-person-fill' },
   { tab: 'apps', label: 'Apps', icon: 'bi-grid-3x3-gap', iconActive: 'bi-grid-3x3-gap-fill' },
   { tab: 'chat', label: 'Messages', icon: 'bi-chat-dots', iconActive: 'bi-chat-dots-fill' },
+  { tab: 'live-events', label: 'Live events', icon: 'bi-calendar2-event', iconActive: 'bi-calendar2-event-fill' },
 ];
 
 export function EventsBottomNav({
@@ -201,6 +202,14 @@ export function EventsBottomNav({
                 />
                 {renderBadge(chatUnreadCount)}
               </span>,
+            )}
+            {renderBottomIconButton(
+              'live-events',
+              'Live events',
+              <i
+                className={`bi ${isActive('live-events') ? 'bi-calendar2-event-fill' : 'bi-calendar2-event'}`}
+                aria-hidden
+              />,
             )}
           </div>
         </div>

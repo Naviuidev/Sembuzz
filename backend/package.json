@@ -30,6 +30,7 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:seed": "tsx src/scripts/seed-features.ts",
     "seed:super-admin": "tsx src/scripts/seed-super-admin.ts",
+    "seed:data-fetch-admin": "tsx src/scripts/seed-data-fetch-admin.ts",
     "seed:all": "tsx src/scripts/seed-all.ts",
     "list:super-admins": "tsx src/scripts/list-super-admins.ts",
     "fix:orphaned-school-admins": "tsx src/scripts/fix-orphaned-school-admins.ts",

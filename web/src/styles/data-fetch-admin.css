@@ -1,0 +1,184 @@
+/* Data Fetch Admin — portal page shell (accent from --admin-accent on .data-fetch-admin-page) */
+
+.data-fetch-admin-page {
+  --admin-accent: #0e7490;
+  min-height: 100%;
+}
+
+.data-fetch-admin-page .admin-quick-links--workflow {
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 768px) {
+  .data-fetch-admin-page .admin-quick-links--workflow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1100px) {
+  .data-fetch-admin-page .admin-quick-links--workflow {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.data-fetch-admin-page .admin-form-grid {
+  display: grid;
+  gap: 1rem;
+}
+
+.data-fetch-admin-page .data-fetch-admin-roster-form__table .admin-table td {
+  vertical-align: top;
+  min-width: 10rem;
+}
+
+.data-fetch-admin-page .data-fetch-admin-roster-form__table .admin-form-control {
+  width: 100%;
+  min-width: 0;
+}
+
+.data-fetch-admin-page .data-fetch-admin-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.data-fetch-admin-page .data-fetch-admin-page-header__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.data-fetch-admin-page .admin-form-control--compact {
+  min-width: 9.5rem;
+  font-size: 0.8125rem;
+}
+
+.data-fetch-admin-page .admin-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: center;
+  margin-top: 1rem;
+}
+
+.data-fetch-admin-page .admin-form-callout {
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.data-fetch-admin-page .admin-form-callout--error {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+.data-fetch-admin-page .admin-form-callout--success {
+  background: #f0fdf4;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+}
+
+.data-fetch-admin-page .admin-table__sub {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: #64748b;
+  word-break: break-all;
+}
+
+.data-fetch-admin-page .admin-table__sub a {
+  color: #64748b;
+  text-decoration: none;
+}
+
+.data-fetch-admin-page .admin-table__sub a:hover {
+  color: var(--admin-accent, #0e7490);
+  text-decoration: underline;
+}
+
+.data-fetch-admin-page .admin-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+.data-fetch-admin-page .data-fetch-admin-roster-form__actions {
+  align-items: center;
+}
+
+.data-fetch-admin-page .data-fetch-admin-sync-progress {
+  padding: 1.25rem 1rem;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #fff;
+}
+
+.data-fetch-admin-page .data-fetch-admin-sync-progress__label {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.data-fetch-admin-page .data-fetch-admin-sync-progress__timer {
+  font-size: 1.75rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--admin-accent, #0e7490);
+}
+
+.data-fetch-admin-page .data-fetch-admin-uni-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0.85rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.data-fetch-admin-page .data-fetch-admin-uni-card {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 1rem 1.1rem;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.data-fetch-admin-page .data-fetch-admin-uni-card:hover {
+  border-color: color-mix(in srgb, var(--admin-accent, #0e7490) 45%, #e2e8f0);
+}
+
+.data-fetch-admin-page .data-fetch-admin-uni-card.is-active {
+  border-color: var(--admin-accent, #0e7490);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--admin-accent, #0e7490) 35%, transparent);
+}
+
+.data-fetch-admin-page .data-fetch-admin-uni-card__title {
+  display: block;
+  font-weight: 600;
+  color: #0f172a;
+  line-height: 1.35;
+}
+
+.data-fetch-admin-page .data-fetch-admin-uni-card__meta {
+  display: block;
+  margin-top: 0.35rem;
+  font-size: 0.8125rem;
+  color: #64748b;
+}
+
+.data-fetch-admin-page .data-fetch-admin-publish-form {
+  max-width: 28rem;
+}

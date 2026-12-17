@@ -28,6 +28,7 @@ model PlatformUser {
   subCategoryAdmins SubCategoryAdmin[]
   adsAdmins         AdsAdmin[]
   externalAdmins    ExternalAdmin[]
+  dataFetchAdmins   DataFetchAdmin[]
   users             User[]
 
   @@map("platform_users")
@@ -95,6 +96,25 @@ model ExternalAdmin {
   @@unique([platformUserId])
   @@index([email])
   @@map("external_admins")
+}
+
+// Platform operator that fetches university / scraped event data (not school-scoped).
+model DataFetchAdmin {
+  id             String   @id @default(uuid())
+  platformUserId String   @unique
+  loginId        String   @unique
+  name           String
+  email          String
+  password       String
+  isActive       Boolean  @default(true)
+  isFirstLogin   Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  platformUser PlatformUser @relation(fields: [platformUserId], references: [id], onDelete: Cascade)
+
+  @@index([email])
+  @@map("data_fetch_admins")
 }
 
 model ExternalCategorySchoolPipelineRequest {
@@ -1299,11 +1319,15 @@ model BlogPost {
 model UniversitySource {
   id             String    @id @default(uuid())
   universityName String    @db.VarChar(500)
+  location       String?   @db.VarChar(255)
+  officialWebsite String?  @map("official_website") @db.VarChar(2048)
   url            String    @unique @db.VarChar(2048)
   status         String    @default("pending") // pending | syncing | completed | failed
   lastSyncedAt   DateTime?
   lastError      String?   @db.Text
   totalEvents    Int       @default(0)
+  /// Auto-refresh cadence in hours (1 / 6 / 12 / 24). Null = manual sync only.
+  syncIntervalHours Int?   @map("sync_interval_hours")
   isActive       Boolean   @default(true)
   // CSV batch grouping — same triple set when a row comes from the same upload.
   // NULL for sources added manually via the URL field.

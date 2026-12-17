@@ -30,6 +30,7 @@ import { PlatformUserModule } from './modules/platform-user/platform-user.module
 import { AdminEmailChangeRequestsModule } from './modules/admin-email-change-requests/admin-email-change-requests.module';
 import { EventsPublishingModule } from './modules/events/events-publishing.module';
 import { MasterAdminModule } from './modules/master-admin/master-admin.module';
+import { DataFetchAdminModule } from './modules/data-fetch-admin/data-fetch-admin.module';
 
 @Module({
   imports: [
@@ -55,6 +56,7 @@ import { MasterAdminModule } from './modules/master-admin/master-admin.module';
     AdminEmailChangeRequestsModule,
     EventsPublishingModule,
     MasterAdminModule,
+    DataFetchAdminModule,
   ],
   controllers: [AppController, GoogleAuthController, EventsPublicController],
   providers: [

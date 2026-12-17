@@ -1,5 +1,7 @@
 export interface ParsedSourceRow {
   universityName: string;
+  location?: string;
+  officialWebsite?: string;
   url: string;
 }
 
@@ -50,6 +52,7 @@ export function headerKey(h: string): string {
 
 /** Prefer explicit events listing columns, then general site/home URLs (master roster format). */
 const NAME_COLUMN_KEYS = [
+  'university',
   'universityname',
   'schoolname',
   'institution',
@@ -59,17 +62,23 @@ const NAME_COLUMN_KEYS = [
   'name',
 ];
 
+const LOCATION_COLUMN_KEYS = ['location', 'city', 'campuslocation', 'town'];
+
 const EVENT_URL_COLUMN_KEYS = [
+  'eventscalendar',
+  'eventcalendar',
+  'eventscalendarurl',
   'eventsurl',
   'eventspageurl',
   'eventpageurl',
   'eventlistingurl',
-  'eventscalendarurl',
   'calendarurl',
   'eventslink',
 ];
 
 const SITE_URL_COLUMN_KEYS = [
+  'officialwebsite',
+  'officialsite',
   'websiteurl',
   'homepageurl',
   'siteurl',
@@ -99,6 +108,35 @@ function pickUrlColumnIndex(keys: string[]): number {
   return -1;
 }
 
+function pickLocationColumnIndex(keys: string[]): number {
+  for (const want of LOCATION_COLUMN_KEYS) {
+    const i = keys.indexOf(want);
+    if (i >= 0) return i;
+  }
+  return -1;
+}
+
+function pickOfficialWebsiteColumnIndex(keys: string[]): number {
+  for (const want of SITE_URL_COLUMN_KEYS) {
+    const i = keys.indexOf(want);
+    if (i >= 0) return i;
+  }
+  return -1;
+}
+
+function detectDelimiter(line: string): ',' | '\t' {
+  const tabs = (line.match(/\t/g) || []).length;
+  const commas = (line.match(/,/g) || []).length;
+  return tabs > commas ? '\t' : ',';
+}
+
+function splitDelimitedLine(line: string, delimiter: ',' | '\t'): string[] {
+  if (delimiter === '\t') {
+    return line.split('\t').map((v) => v.trim());
+  }
+  return splitCsvLine(line);
+}
+
 function isUrl(value: string): boolean {
   return /^https?:\/\//i.test(value.trim());
 }
@@ -109,7 +147,9 @@ export function csvTextToMatrix(raw: string): string[][] {
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter((l) => l.length > 0);
-  return lines.map(splitCsvLine);
+  if (lines.length === 0) return [];
+  const delimiter = detectDelimiter(lines[0]);
+  return lines.map((l) => splitDelimitedLine(l, delimiter));
 }
 
 /**
@@ -125,6 +165,8 @@ export function parseUniversityMatrix(matrix: string[][]): ParsedSourceRow[] {
 
   const nameCol = pickNameColumnIndex(keys);
   const urlCol = pickUrlColumnIndex(keys);
+  const locationCol = pickLocationColumnIndex(keys);
+  const officialSiteCol = pickOfficialWebsiteColumnIndex(keys);
 
   const looksLikeHeader =
     nameCol >= 0 ||
@@ -152,6 +194,12 @@ export function parseUniversityMatrix(matrix: string[][]): ParsedSourceRow[] {
 
     let name = pad(nameIdx);
     let url = pad(urlIdx);
+    const location = locationCol >= 0 ? pad(locationCol).slice(0, 255) : '';
+    let officialWebsite =
+      officialSiteCol >= 0 && officialSiteCol !== urlIdx ? pad(officialSiteCol).slice(0, 2048) : '';
+    if (officialWebsite && !isUrl(officialWebsite)) {
+      officialWebsite = '';
+    }
 
     if (!url && isUrl(name)) {
       url = name;
@@ -176,7 +224,12 @@ export function parseUniversityMatrix(matrix: string[][]): ParsedSourceRow[] {
     if (seen.has(key)) continue;
     seen.add(key);
 
-    rows.push({ universityName: name.slice(0, 500), url: url.slice(0, 2048) });
+    rows.push({
+      universityName: name.slice(0, 500),
+      ...(location ? { location } : {}),
+      ...(officialWebsite ? { officialWebsite } : {}),
+      url: url.slice(0, 2048),
+    });
   }
 
   return rows;

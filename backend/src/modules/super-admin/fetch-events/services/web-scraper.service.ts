@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PlaywrightRendererService } from './playwright-renderer.service';
@@ -65,6 +66,16 @@ export class WebScraperService {
   }
 
   async fetchAndClean(url: string): Promise<ScrapedPage> {
+    const norm = this.normalizeUrl(url) || url;
+    try {
+      const host = new URL(norm).hostname;
+      if (this.isPresenceIoHost(host)) {
+        const fromJson = await this.tryBuildPageFromPresenceJson(norm);
+        if (fromJson) return fromJson;
+      }
+    } catch {
+      // fall through to HTML
+    }
     const html = await this.fetchHtml(url);
     return this.clean(url, html);
   }
@@ -82,6 +93,20 @@ export class WebScraperService {
       seedParsed = new URL(seedNorm);
     } catch {
       return [await this.fetchAndClean(seedUrl)];
+    }
+
+    // Presence.io is an Angular SPA; use the public JSON API instead of crawling empty shells.
+    if (this.isPresenceIoHost(seedParsed.hostname)) {
+      const fromJson = await this.tryBuildPageFromPresenceJson(seedNorm);
+      if (fromJson) {
+        this.logger.log(
+          `Presence.io JSON feed for ${seedParsed.hostname}: ${fromJson.cleanedText.length} chars, ${(fromJson.eventCandidates ?? []).length} candidate(s)`,
+        );
+        return [fromJson];
+      }
+      this.logger.warn(
+        `Presence.io JSON feed failed for ${seedParsed.hostname}; falling back to HTML crawl (likely empty without Playwright)`,
+      );
     }
 
     const visited = new Set<string>();
@@ -175,6 +200,54 @@ export class WebScraperService {
     return pages.length > 0 ? pages : [await this.fetchAndClean(seedUrl)];
   }
 
+  /** Current LiveWhale feeds return `{ meta, data: Event[] }`; older feeds were a bare array. */
+  private liveWhaleEventRows(payload: unknown): Record<string, unknown>[] {
+    const list = Array.isArray(payload)
+      ? payload
+      : payload && typeof payload === 'object' && Array.isArray((payload as { data?: unknown }).data)
+        ? (payload as { data: unknown[] }).data
+        : [];
+    return list.filter((row): row is Record<string, unknown> => this.isLiveWhaleEventRow(row));
+  }
+
+  private liveWhaleExtraPageUrls(payload: unknown, firstUrl: string): string[] {
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return [];
+    const meta = (payload as { meta?: { total_pages?: unknown; page?: unknown } }).meta;
+    const total = Number(meta?.total_pages);
+    const current = Number(meta?.page) || 1;
+    if (!Number.isFinite(total) || total <= current) return [];
+    const urls: string[] = [];
+    for (let page = current + 1; page <= Math.min(total, current + 2); page++) {
+      const next = new URL(firstUrl);
+      next.searchParams.set('page', String(page));
+      urls.push(next.toString());
+    }
+    return urls;
+  }
+
+  private async fetchLiveWhaleEventRows(jsonUrl: string, referer: string): Promise<Record<string, unknown>[]> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), SCRAPE_TIMEOUT_MS);
+    try {
+      const res = await fetch(jsonUrl, {
+        signal: controller.signal,
+        redirect: 'follow',
+        headers: {
+          'User-Agent': USER_AGENT,
+          Accept: 'application/json,text/plain,*/*',
+          Referer: referer,
+        },
+      });
+      if (!res.ok) return [];
+      const parsed = JSON.parse(await res.text()) as unknown;
+      return this.liveWhaleEventRows(parsed);
+    } catch {
+      return [];
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   /** LiveWhale /live/json/events payloads are loosely typed; we only read known fields. */
   private isLiveWhaleEventRow(v: unknown): v is Record<string, unknown> {
     return v !== null && typeof v === 'object' && typeof (v as Record<string, unknown>).title === 'string';
@@ -197,6 +270,145 @@ export class WebScraperService {
     if (/LiveWhale\s+Calendar/i.test(html)) return true;
     if (/\/live\/resource\/js\/[^"']*livewhale/i.test(html.toLowerCase())) return true;
     return false;
+  }
+
+  /** `uwgb.presence.io` → campus subdomain `uwgb`. */
+  private isPresenceIoHost(hostname: string): boolean {
+    return /(^|\.)presence\.io$/i.test(hostname);
+  }
+
+  private presenceSubdomain(hostname: string): string | null {
+    const m = hostname.toLowerCase().match(/^([a-z0-9-]+)\.presence\.io$/i);
+    return m?.[1] ?? null;
+  }
+
+  /**
+   * Presence / Involve public campus events API:
+   * `https://api.presence.io/{subdomain}/v1/events`
+   */
+  private async tryBuildPageFromPresenceJson(seedNorm: string): Promise<ScrapedPage | null> {
+    let seed: URL;
+    try {
+      seed = new URL(seedNorm);
+    } catch {
+      return null;
+    }
+    const subdomain = this.presenceSubdomain(seed.hostname);
+    if (!subdomain) return null;
+
+    const jsonUrl = `https://api.presence.io/${encodeURIComponent(subdomain)}/v1/events`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), SCRAPE_TIMEOUT_MS);
+    let res: Response;
+    try {
+      res = await fetch(jsonUrl, {
+        signal: controller.signal,
+        redirect: 'follow',
+        headers: {
+          'User-Agent': USER_AGENT,
+          Accept: 'application/json,text/plain,*/*',
+          Referer: seedNorm,
+        },
+      });
+    } catch (e) {
+      this.logger.warn(`Presence.io JSON ${jsonUrl}: ${(e as Error).message}`);
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!res.ok) {
+      this.logger.warn(`Presence.io JSON ${jsonUrl}: HTTP ${res.status}`);
+      return null;
+    }
+
+    let rows: unknown;
+    try {
+      rows = JSON.parse(await res.text()) as unknown;
+    } catch {
+      return null;
+    }
+    if (!Array.isArray(rows) || rows.length === 0) return null;
+
+    const cutoffMs = Date.now() - 36 * 60 * 60 * 1000; // keep recent + upcoming for GPT window filter
+    const detailLinks: string[] = [];
+    const candidateImages: string[] = [];
+    const eventCandidates: EventCandidate[] = [];
+    const lines: string[] = [
+      '=== EVENTS FROM PRESENCE.IO JSON FEED ===',
+      'Each block is one public campus listing. Prefer ISO start/end when present.',
+    ];
+
+    let kept = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const raw = rows[i];
+      if (!raw || typeof raw !== 'object') continue;
+      const ev = raw as Record<string, unknown>;
+      const title = typeof ev.eventName === 'string' ? ev.eventName.trim() : '';
+      if (!title) continue;
+      const startUtc = typeof ev.startDateTimeUtc === 'string' ? ev.startDateTimeUtc.trim() : '';
+      const endUtc = typeof ev.endDateTimeUtc === 'string' ? ev.endDateTimeUtc.trim() : '';
+      const endMs = Date.parse(endUtc || startUtc);
+      if (Number.isFinite(endMs) && endMs < cutoffMs) continue;
+
+      const uri = typeof ev.uri === 'string' ? ev.uri.trim() : '';
+      const detailUrl = uri ? `https://${subdomain}.presence.io/event/${uri}` : seedNorm;
+      if (uri) detailLinks.push(detailUrl);
+
+      const location = typeof ev.location === 'string' ? ev.location.trim() : '';
+      const org = typeof ev.organizationName === 'string' ? ev.organizationName.trim() : '';
+      const desc =
+        typeof ev.description === 'string' ? this.stripHtmlToText(ev.description).slice(0, 1200) : '';
+      const tags = Array.isArray(ev.tags)
+        ? (ev.tags as unknown[]).filter((t): t is string => typeof t === 'string').join(', ')
+        : '';
+
+      kept += 1;
+      lines.push('');
+      lines.push(`--- Event ${kept} ---`);
+      lines.push(`Title: ${title}`);
+      if (startUtc) lines.push(`Start (ISO UTC): ${startUtc}`);
+      if (endUtc) lines.push(`End (ISO UTC): ${endUtc}`);
+      if (location) lines.push(`Location: ${location}`);
+      if (org) lines.push(`Organizer: ${org}`);
+      lines.push(`Detail URL: ${detailUrl}`);
+      if (desc) lines.push(`Description: ${desc}`);
+      if (tags) lines.push(`Tags: ${tags}`);
+
+      const id = createHash('sha256')
+        .update(`presence|${subdomain}|${uri || title}|${startUtc}`)
+        .digest('hex')
+        .slice(0, 12);
+      eventCandidates.push({
+        id,
+        sourcePageUrl: seedNorm,
+        title,
+        rawBlockText: [
+          title,
+          startUtc ? `Start: ${startUtc}` : '',
+          endUtc ? `End: ${endUtc}` : '',
+          location ? `Location: ${location}` : '',
+          org ? `Organizer: ${org}` : '',
+          desc,
+        ]
+          .filter(Boolean)
+          .join('\n')
+          .slice(0, 2500),
+        rawDateText: [startUtc, endUtc].filter(Boolean).join(' – ') || undefined,
+        detailUrl,
+        imageUrl: undefined,
+      });
+    }
+
+    if (kept === 0) return null;
+    const cleanedText = lines.join('\n');
+    return {
+      url: seedNorm,
+      cleanedText,
+      candidateImages: [...new Set(candidateImages)].slice(0, 40),
+      detailLinks: [...new Set(detailLinks)].slice(0, 80),
+      htmlLength: cleanedText.length,
+      eventCandidates,
+    };
   }
 
   /**
@@ -234,8 +446,14 @@ export class WebScraperService {
     } catch {
       return null;
     }
-    if (!Array.isArray(data) || data.length === 0) return null;
-    if (!this.isLiveWhaleEventRow(data[0])) return null;
+    const rows = this.liveWhaleEventRows(data);
+    if (rows.length === 0) return null;
+    const extraPages = this.liveWhaleExtraPageUrls(data, jsonUrl);
+    for (const pageUrl of extraPages) {
+      const more = await this.fetchLiveWhaleEventRows(pageUrl, seedNorm);
+      rows.push(...more);
+    }
+    if (!this.isLiveWhaleEventRow(rows[0])) return null;
 
     const detailLinks: string[] = [];
     const candidateImages: string[] = [];
@@ -244,8 +462,8 @@ export class WebScraperService {
       'Each block is one public listing. Use ISO dates when present.',
     ];
 
-    for (let i = 0; i < data.length; i++) {
-      const ev = data[i] as Record<string, unknown>;
+    for (let i = 0; i < rows.length; i++) {
+      const ev = rows[i];
       const title = typeof ev.title === 'string' ? ev.title.trim() : '';
       if (!title) continue;
       const url = typeof ev.url === 'string' ? ev.url.trim() : '';

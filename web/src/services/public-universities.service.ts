@@ -1,14 +1,14 @@
 import { api } from '../config/api';
 
-/** Matches backend sync: **current calendar month** in `timeZone` (first/last local day + `horizonDays` = days in that month). */
+/** Matches backend sync: **today → end of current month** in `timeZone`. */
 export interface PublicUniversityIngestionWindowUtc {
   /** IANA zone (e.g. America/New_York). Dates below are YYYY-MM-DD in this zone. */
   timeZone?: string;
   firstDayInclusive: string;
   lastDayInclusive: string;
-  /** Number of days in the sync calendar month (28–31). */
+  /** Remaining days in the sync window (today → month-end). */
   horizonDays: number;
-  /** Last calendar day of the month containing “today” in `timeZone`. */
+  /** Last calendar day of the current month in `timeZone`. */
   currentMonthEndInclusive: string;
   computedAt: string;
 }

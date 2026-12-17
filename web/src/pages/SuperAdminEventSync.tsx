@@ -454,8 +454,8 @@ export const SuperAdminEventSync = () => {
       </header>
 
       <div className="admin-notice admin-notice--muted mb-4" style={panelStyle}>
-        Empty selectors auto-detect Localist, UWM-style pages, and JSON-LD. Only events in the{' '}
-        <strong>current calendar month</strong> are saved. For JS / “Load more” pages set{' '}
+        Empty selectors auto-detect Localist, UWM-style pages, and JSON-LD. Only events from{' '}
+        <strong>today through end of the current month</strong> are saved (ongoing multi-day spans included; past-ended events dropped). For JS / “Load more” pages set{' '}
         <code>UNIVERSITY_PLAYWRIGHT=1</code> and run <code>npx playwright install chromium</code>.
         <strong> University feed</strong> rows can be removed here with Delete.
       </div>

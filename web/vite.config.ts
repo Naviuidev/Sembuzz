@@ -27,7 +27,32 @@ export default defineConfig({
       '/subcategory-admin/external-config': { target: 'http://localhost:3000', changeOrigin: true },
       '/external-admin/category-subcategory-links': { target: 'http://localhost:3000', changeOrigin: true },
       '/subcategory-admin/events': { target: 'http://localhost:3000', changeOrigin: true },
-      '/subcategory-admin/blogs': { target: 'http://localhost:3000', changeOrigin: true },
+      '/subcategory-admin/blogs': {
+        target: 'http://localhost:3000',
+        changeOrigin: true,
+        bypass: (req) =>
+          req.method === 'GET' && /^\/subcategory-admin\/blogs\/?(\?|$)/.test(req.url || '')
+            ? '/index.html'
+            : undefined,
+      },
+      '/data-fetch-admin': {
+        target: 'http://localhost:3000',
+        changeOrigin: true,
+        // SPA portal pages (login, dashboard, …) — API calls use VITE_API_URL or non-GET / subpaths
+        bypass: (req) => {
+          if (req.method !== 'GET') return undefined;
+          const url = req.url || '';
+          if (
+            /^\/data-fetch-admin\/?(\?|$)/.test(url) ||
+            /^\/data-fetch-admin\/(login|dashboard|add-events|added-events|sync-data|synced-data|publish-data|published-data|sources)\/?(\?|$)/.test(
+              url,
+            )
+          ) {
+            return '/index.html';
+          }
+          return undefined;
+        },
+      },
       '/subcategory-admin/queries': {
         target: 'http://localhost:3000',
         changeOrigin: true,

@@ -11,6 +11,7 @@ export const portalQueryPrefixes = {
   subCategoryAdmin: 'subcategory-admin',
   adsAdmin: 'ads-admin',
   externalAdmin: 'external-admin',
+  dataFetchAdmin: 'data-fetch-admin',
   adminActionItems: 'admin-action-items',
 } as const;
 

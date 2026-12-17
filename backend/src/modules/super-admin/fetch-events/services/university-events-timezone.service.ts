@@ -10,7 +10,7 @@ export interface UniversityIngestionWindow {
   firstDayInclusive: string;
   /** Local calendar YYYY-MM-DD (last day of the sync window, inclusive). */
   lastDayInclusive: string;
-  /** Number of local calendar days in the window (for the current-month policy = days in that month). */
+  /** Number of local calendar days in the window (today → month-end). */
   horizonDays: number;
   /** Inclusive lower bound in UTC for `startDate`. */
   startUtc: Date;
@@ -28,9 +28,9 @@ export interface UniversityIngestionWindow {
  */
 /**
  * Prisma filter: event local date range overlaps [firstDayInclusive … lastDayInclusive].
- * Use for public "All" listings (current calendar month + multi-month spans).
+ * Use for public "All" listings (today → month-end + ongoing multi-day spans).
  */
-/** Prisma `where` for events whose local date range overlaps the sync month (UTC bounds). */
+/** Prisma `where` for events whose local date range overlaps the sync window (UTC bounds). */
 export function prismaMonthOverlapWhereInput(
   win: Pick<UniversityIngestionWindow, 'startUtc' | 'endExclusiveUtc'>,
 ) {
@@ -112,27 +112,33 @@ export class UniversityEventsTimezoneService {
   }
 
   /**
-   * Default university sync window: the full **calendar month** containing `now` in
-   * `UNIVERSITY_EVENTS_TIMEZONE` (e.g. May 1–May 31 local). Persist only events whose
-   * **date range** (startDate … endDate, inclusive local days) **overlaps** that month
-   * (e.g. March–June includes May).
+   * Default university sync / listing window in `UNIVERSITY_EVENTS_TIMEZONE`:
+   * **today through the last day of the current month** (e.g. Dec 17–Dec 31).
+   *
+   * Persist events whose date range **overlaps** that window:
+   * - DROP events that already fully ended before today (e.g. Dec 5 only).
+   * - KEEP multi-day events that started in the past but still end today or later
+   *   (e.g. Nov 12 → Dec 22), as long as they overlap [today … monthEnd].
    */
   getCurrentCalendarMonthWindow(now = new Date()): UniversityIngestionWindow {
     const timeZone = this.getIanaTimeZone();
     const zonedNow = DateTime.fromJSDate(now, { zone: 'utc' }).setZone(timeZone);
-    const monthStart = zonedNow.startOf('month').startOf('day');
-    const nextMonthStart = monthStart.plus({ months: 1 });
-    const startUtc = monthStart.toUTC().toJSDate();
+    const windowStart = zonedNow.startOf('day');
+    const nextMonthStart = zonedNow.startOf('month').plus({ months: 1 });
+    const startUtc = windowStart.toUTC().toJSDate();
     const endExclusiveUtc = nextMonthStart.toUTC().toJSDate();
-    const firstDayInclusive = monthStart.toISODate()!;
+    const firstDayInclusive = windowStart.toISODate()!;
     const lastDayInclusive = nextMonthStart.minus({ days: 1 }).toISODate()!;
-    const dim = zonedNow.daysInMonth ?? 31;
+    const horizonDays = Math.max(
+      1,
+      Math.floor(nextMonthStart.diff(windowStart, 'days').days),
+    );
 
     return {
       timeZone,
       firstDayInclusive,
       lastDayInclusive,
-      horizonDays: dim,
+      horizonDays,
       startUtc,
       endExclusiveUtc,
       currentMonthEndInclusive: lastDayInclusive,

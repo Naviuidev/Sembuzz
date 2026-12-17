@@ -1,5 +1,13 @@
 /** Login / navbar / sidebar accent — keep in sync across admin portals. */
-export type AdminPortalKey = 'super' | 'school' | 'category' | 'subcategory' | 'ads' | 'external' | 'master';
+export type AdminPortalKey =
+  | 'super'
+  | 'school'
+  | 'category'
+  | 'subcategory'
+  | 'ads'
+  | 'external'
+  | 'master'
+  | 'dataFetch';
 
 export const ADMIN_PORTAL_ACCENTS: Record<AdminPortalKey, string> = {
   super: '#3468f9',
@@ -9,6 +17,7 @@ export const ADMIN_PORTAL_ACCENTS: Record<AdminPortalKey, string> = {
   ads: '#0284c7',
   external: '#7c3aed',
   master: '#b45309',
+  dataFetch: '#0e7490',
 };
 
 export const ADMIN_PORTAL_LABELS: Record<AdminPortalKey, string> = {
@@ -19,4 +28,5 @@ export const ADMIN_PORTAL_LABELS: Record<AdminPortalKey, string> = {
   ads: 'Ads Admin',
   external: 'External Admin',
   master: 'Master Admin',
+  dataFetch: 'Data Fetch Admin',
 };

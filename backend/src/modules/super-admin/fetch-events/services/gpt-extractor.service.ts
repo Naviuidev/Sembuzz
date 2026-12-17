@@ -6,6 +6,7 @@ import {
   type UniversityIngestionWindow,
   universityEventRangeOverlapsWindow,
 } from './university-events-timezone.service';
+import { isOpenAiBillingExhausted, toOpenAiUserError } from './openai-error.util';
 
 export interface ExtractedEvent {
   title: string;
@@ -69,9 +70,12 @@ const ALLOWED_CATEGORIES = [
 ];
 
 /** Fallback full-page path only when parser yields too few candidates. */
-const MAX_TEXT_CHARS = 18_000;
-const VALIDATE_BATCH_SIZE = 18;
-const MAX_CANDIDATE_BLOCK = 900;
+const MAX_TEXT_CHARS = 10_000;
+const VALIDATE_BATCH_SIZE = 10;
+const MAX_CANDIDATE_BLOCK = 600;
+/** Cap model output so listings stay short and JSON fits in max_tokens. */
+const EXTRACT_MAX_OUT_TOKENS = 8192;
+const VALIDATE_MAX_OUT_TOKENS = 6144;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
@@ -84,6 +88,69 @@ function parseRetryAfterSecondsFromMessage(message: string): number | null {
   if (!m) return null;
   const sec = parseFloat(m[1]);
   return Number.isFinite(sec) && sec >= 0 ? sec : null;
+}
+
+/**
+ * Parse `{"events":[...]}`; if the model truncated mid-string, keep every complete
+ * object already closed inside the array (common when finish_reason=length).
+ */
+function parseEventsJson(content: string): unknown[] {
+  const trimmed = content.trim();
+  if (!trimmed) return [];
+  try {
+    const parsed = JSON.parse(trimmed) as { events?: unknown };
+    return Array.isArray(parsed.events) ? parsed.events : [];
+  } catch {
+    // fall through to salvage
+  }
+
+  const start = trimmed.indexOf('"events"');
+  if (start < 0) return [];
+  const arrStart = trimmed.indexOf('[', start);
+  if (arrStart < 0) return [];
+
+  const events: unknown[] = [];
+  let i = arrStart + 1;
+  while (i < trimmed.length) {
+    while (i < trimmed.length && /[\s,]/.test(trimmed[i])) i += 1;
+    if (i >= trimmed.length || trimmed[i] === ']') break;
+    if (trimmed[i] !== '{') break;
+
+    let depth = 0;
+    let inStr = false;
+    let esc = false;
+    let end = -1;
+    for (let j = i; j < trimmed.length; j++) {
+      const ch = trimmed[j];
+      if (inStr) {
+        if (esc) esc = false;
+        else if (ch === '\\') esc = true;
+        else if (ch === '"') inStr = false;
+        continue;
+      }
+      if (ch === '"') {
+        inStr = true;
+        continue;
+      }
+      if (ch === '{') depth += 1;
+      else if (ch === '}') {
+        depth -= 1;
+        if (depth === 0) {
+          end = j;
+          break;
+        }
+      }
+    }
+    if (end < 0) break;
+    const slice = trimmed.slice(i, end + 1);
+    try {
+      events.push(JSON.parse(slice));
+    } catch {
+      // skip malformed object
+    }
+    i = end + 1;
+  }
+  return events;
 }
 
 @Injectable()
@@ -103,7 +170,7 @@ export class GptExtractorService {
       this.logger.warn('OPENAI_API_KEY not set — GPT extraction will fail until configured.');
     }
     this.logger.log(
-      'University event sync window: current calendar month only in UNIVERSITY_EVENTS_TIMEZONE (default America/New_York)',
+      'University event sync window: today through end of current month in UNIVERSITY_EVENTS_TIMEZONE (default America/New_York)',
     );
   }
 
@@ -162,8 +229,8 @@ Output ONLY valid JSON: {"events":[...]}.
 Each event MUST use this shape:
 {
   "title": string,
-  "description": string,
-  "summary": string,
+  "description": string,      // ≤ 280 chars
+  "summary": string,          // ≤ 140 chars
   "startDate": string|null,   // ISO 8601 — REQUIRED for every kept row
   "endDate": string|null,
   "rawDateText": string,
@@ -180,15 +247,16 @@ Each event MUST use this shape:
 }
 
 Rules:
-- ONLY output real events whose **date range** overlaps local month ${firstDay} through ${lastDay} in ${ctx.timeZone} (INGESTION_*_UTC bounds define that month). Multi-day or cross-month programs **must** set both startDate and **endDate** (last day inclusive) so mid-month overlaps are not dropped.
-- When inferring dates from ambiguous text, prefer interpretations consistent with ${ctx.timeZone}.
-- DROP anything outside that month, past-month listings, next-month teasers, archived items, navigation, jobs, news, or anything that is not a dated public event in this month.
-- Every kept row MUST have a non-null parseable startDate; keep the row only if **startDate…endDate** overlaps this month (set endDate for multi-day / cross-month listings).
+- ONLY output real events whose **date range** overlaps **today through end of the current month** (${firstDay} through ${lastDay}) in ${ctx.timeZone} (INGESTION_*_UTC bounds define that window).
+- Multi-day programs **must** set both startDate and **endDate** (last day inclusive). KEEP spans that started before today if endDate is still today or later (e.g. Nov 12–Dec 22).
+- DROP events that already fully ended before today (e.g. a Dec 5-only listing). DROP next-month teasers, archived items, navigation, jobs, news, or undated non-events.
+- Every kept row MUST have a non-null parseable startDate; keep only if **startDate…endDate** overlaps ${firstDay}…${lastDay}.
+- Keep description ≤ 280 chars and summary ≤ 140 chars (plain text, no HTML). Prefer empty string over long prose.
 - Prefer detailUrl/imageUrl from the candidate when they look correct; use absolute http(s) URLs only.
 - Merge obvious duplicates (same event repeated) into one richer row.
 - Do NOT invent events that are not supported by the candidate list.
 - qaScore: high when title, date, detailUrl are solid; low when fields are missing or ambiguous.
-- Respond with JSON only — no markdown, no code fences.`;
+- Respond with compact VALID JSON only — no markdown, no code fences.`;
 
       const userPrompt = `UNIVERSITY: ${ctx.universityName}
 SOURCE_URL: ${ctx.sourceUrl}
@@ -209,7 +277,7 @@ ${JSON.stringify({ candidates: payload })}`;
           response = await this.openai.chat.completions.create({
             model: this.extractModel,
             temperature: 0.05,
-            max_tokens: 4096,
+            max_tokens: VALIDATE_MAX_OUT_TOKENS,
             response_format: { type: 'json_object' },
             messages: [
               { role: 'system', content: systemPrompt },
@@ -219,8 +287,11 @@ ${JSON.stringify({ candidates: payload })}`;
           break;
         } catch (err) {
           lastErr = err;
+          if (isOpenAiBillingExhausted(err)) {
+            throw toOpenAiUserError(err);
+          }
           if (!this.isRetryableRateLimit(err) || attempt === maxRetries - 1) {
-            throw err;
+            throw toOpenAiUserError(err);
           }
           const msg = err instanceof Error ? err.message : String(err);
           const fromBody = parseRetryAfterSecondsFromMessage(msg);
@@ -233,22 +304,28 @@ ${JSON.stringify({ candidates: payload })}`;
         }
       }
 
-      if (!response) throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
+      if (!response) throw toOpenAiUserError(lastErr);
 
-      const content = response.choices[0]?.message?.content?.trim();
+      const choice = response.choices[0];
+      const content = choice?.message?.content?.trim();
       if (!content) continue;
+      if (choice?.finish_reason === 'length') {
+        this.logger.warn(
+          `validateCandidates truncated (finish_reason=length) for ${ctx.sourceUrl}; salvaging complete events`,
+        );
+      }
 
-      try {
-        const parsed = JSON.parse(content) as { events?: unknown };
-        if (!parsed.events || !Array.isArray(parsed.events)) continue;
-        for (const raw of parsed.events) {
-          const e = this.coerce(raw, { sourceUrl: ctx.sourceUrl } as ExtractRequestContext);
-          if (!e) continue;
-          if (!this.extractedOverlapsWindow(e, winSlice)) continue;
-          out.push(e);
-        }
-      } catch (err) {
-        this.logger.warn(`validateCandidates parse failed: ${(err as Error).message}`);
+      const rawEvents = parseEventsJson(content);
+      if (rawEvents.length === 0 && content.length > 40) {
+        this.logger.warn(
+          `validateCandidates parse failed for ${ctx.sourceUrl}: no complete events in ${content.length}-char response`,
+        );
+      }
+      for (const raw of rawEvents) {
+        const e = this.coerce(raw, { sourceUrl: ctx.sourceUrl } as ExtractRequestContext);
+        if (!e) continue;
+        if (!this.extractedOverlapsWindow(e, winSlice)) continue;
+        out.push(e);
       }
     }
 
@@ -285,8 +362,8 @@ Rules:
 - Each event item shape:
   {
     "title": string,
-    "description": string,
-    "summary": string,
+    "description": string,   // ≤ 280 chars
+    "summary": string,       // ≤ 140 chars
     "startDate": string|null,
     "endDate": string|null,
     "rawDateText": string,
@@ -301,15 +378,18 @@ Rules:
     "contactInfo": string,
     "qaScore": number
   }
-- ONLY include events whose **date range** overlaps the **current calendar month** in ${ctx.timeZone} (local days ${firstDay} through ${latestDay} inclusive): use startDate for the first day and **endDate for the last day** when the listing is multi-day or spans months (e.g. March–June must have both so May sync can keep it).
-- When the listing is a single day, omit endDate or set it equal to that day.
+- ONLY include events whose **date range** overlaps **today through end of the current month** in ${ctx.timeZone} (local days ${firstDay} through ${latestDay} inclusive).
+- Use startDate for the first day and **endDate for the last day** when multi-day (e.g. Nov 12–Dec 22). KEEP if start is past but endDate is still today or later.
+- DROP events that already fully ended before today. When the listing is a single day, omit endDate or set it equal to that day.
 - When inferring partial dates, prefer interpretations consistent with ${ctx.timeZone}.
 - startDate is REQUIRED for every emitted row.
+- Keep description ≤ 280 chars and summary ≤ 140 chars. Prefer empty string over long prose.
+- Prefer at most ~12 events per response; skip weak/ambiguous rows rather than overflowing output.
 - qaScore 0-100 reflects how confident you are in title + date + detailUrl.
 - Do NOT invent events. If none, return {"events":[]}.
 - PAGE_CONTENT may include "=== PAGE: <url> ===" blocks; dedupe repeated events across blocks.
 - Use absolute URLs only.
-- Respond with VALID JSON only — no markdown, no prose, no code fences.${chunkNote}`;
+- Respond with compact VALID JSON only — no markdown, no prose, no code fences.${chunkNote}`;
 
     const userPrompt = `UNIVERSITY: ${ctx.universityName}
 SOURCE_URL: ${ctx.sourceUrl}
@@ -329,7 +409,10 @@ ${detailLinksBlock || '(none)'}
 PAGE_CONTENT:
 ${trimmed}`;
 
-    const maxOutTokens = Math.min(6144, Math.max(2200, Math.floor(trimmed.length / 8) + 1200));
+    const maxOutTokens = Math.min(
+      EXTRACT_MAX_OUT_TOKENS,
+      Math.max(3200, Math.floor(trimmed.length / 6) + 1600),
+    );
 
     const maxRetries = Math.min(
       12,
@@ -357,8 +440,11 @@ ${trimmed}`;
         break;
       } catch (err) {
         lastErr = err;
+        if (isOpenAiBillingExhausted(err)) {
+          throw toOpenAiUserError(err);
+        }
         if (!this.isRetryableRateLimit(err) || attempt === maxRetries - 1) {
-          throw err;
+          throw toOpenAiUserError(err);
         }
         const msg = err instanceof Error ? err.message : String(err);
         const fromBody = parseRetryAfterSecondsFromMessage(msg);
@@ -371,22 +457,30 @@ ${trimmed}`;
       }
     }
 
-    if (!response) throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
+    if (!response) throw toOpenAiUserError(lastErr);
 
-    const content = response.choices[0]?.message?.content?.trim();
+    const choice = response.choices[0];
+    const content = choice?.message?.content?.trim();
     if (!content) return [];
+    if (choice?.finish_reason === 'length') {
+      this.logger.warn(
+        `Extract truncated (finish_reason=length) for ${ctx.sourceUrl}; salvaging complete events`,
+      );
+    }
 
-    try {
-      const parsed = JSON.parse(content) as { events?: unknown };
-      if (!parsed.events || !Array.isArray(parsed.events)) return [];
-      return parsed.events
-        .map((raw) => this.coerce(raw, ctx))
-        .filter((e): e is ExtractedEvent => e !== null)
-        .filter((e) => this.extractedOverlapsWindow(e, winSlice));
-    } catch (err) {
-      this.logger.warn(`Failed to parse GPT response for ${ctx.sourceUrl}: ${(err as Error).message}`);
+    const rawEvents = parseEventsJson(content);
+    if (rawEvents.length === 0) {
+      if (content.length > 40) {
+        this.logger.warn(
+          `Failed to parse GPT response for ${ctx.sourceUrl}: no complete events in ${content.length}-char response`,
+        );
+      }
       return [];
     }
+    return rawEvents
+      .map((raw) => this.coerce(raw, ctx))
+      .filter((e): e is ExtractedEvent => e !== null)
+      .filter((e) => this.extractedOverlapsWindow(e, winSlice));
   }
 
   private coerce(raw: unknown, ctx: ExtractRequestContext): ExtractedEvent | null {
@@ -418,8 +512,8 @@ ${trimmed}`;
 
     return {
       title: title.slice(0, 500),
-      description: this.str(r.description).slice(0, 4000) || undefined,
-      summary: this.str(r.summary).slice(0, 600) || undefined,
+      description: this.str(r.description).slice(0, 800) || undefined,
+      summary: this.str(r.summary).slice(0, 280) || undefined,
       startDate: this.iso(r.startDate),
       endDate: this.iso(r.endDate),
       rawDateText: this.str(r.rawDateText).slice(0, 255) || undefined,
@@ -460,12 +554,13 @@ ${trimmed}`;
     return universityEventRangeOverlapsWindow(s, end, win);
   }
 
-  /** Keep rows whose local date range overlaps the sync calendar month in `win`. */
+  /** Keep rows whose local date range overlaps the sync window (today → month-end) in `win`. */
   filterExtractedByIngestionWindow(events: ExtractedEvent[], win: UniversityIngestionWindow): ExtractedEvent[] {
     return events.filter((e) => this.extractedOverlapsWindow(e, win));
   }
 
   private isRetryableRateLimit(err: unknown): boolean {
+    if (isOpenAiBillingExhausted(err)) return false;
     if (!err || typeof err !== 'object') return false;
     const e = err as { status?: number; code?: string; message?: string };
     if (e.status === 429) return true;
