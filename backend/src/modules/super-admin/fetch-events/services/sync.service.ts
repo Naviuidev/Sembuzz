@@ -641,14 +641,15 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
     pageMeta: Array<{ pageUrl: string; urlHash: string; contentHash: string }>,
   ): Promise<void> {
     if (pageMeta.length === 0) return;
-    const BATCH = 25;
-    for (let i = 0; i < pageMeta.length; i += BATCH) {
-      const slice = pageMeta.slice(i, i + BATCH);
-      await this.prisma.$transaction(async (tx) => {
-        const h = (tx as unknown as { universityCrawlPageHash: { upsert: (a: object) => Promise<unknown> } })
-          .universityCrawlPageHash;
-        for (const row of slice) {
-          await h.upsert({
+    // Do not wrap many upserts in one interactive transaction — remote MySQL (Hostinger)
+    // often exceeds Prisma's default 5s tx timeout and fails with "Transaction already closed".
+    const parallelRaw = Number(this.config.get('UNIVERSITY_CRAWL_HASH_UPSERT_PARALLEL'));
+    const parallel =
+      Number.isFinite(parallelRaw) && parallelRaw >= 1 ? Math.min(parallelRaw, 12) : 6;
+    await this.runWithConcurrency(
+      pageMeta.map(
+        (row) => () =>
+          this.prisma.universityCrawlPageHash.upsert({
             where: { sourceId_urlHash: { sourceId, urlHash: row.urlHash } },
             create: {
               sourceId,
@@ -660,10 +661,10 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
               contentHash: row.contentHash,
               pageUrl: row.pageUrl.slice(0, 2048),
             },
-          });
-        }
-      });
-    }
+          }),
+      ),
+      parallel,
+    );
   }
 
   private crawlHashDb(): {
